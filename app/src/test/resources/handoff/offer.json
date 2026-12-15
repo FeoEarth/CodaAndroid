@@ -1,0 +1,63 @@
+{
+  "deviceName" : "Test device",
+  "payload" : {
+    "accountID" : 65241,
+    "currentIndex" : 1,
+    "currentTrack" : {
+      "al" : {
+        "id" : 0,
+        "name" : "朝"
+      },
+      "alia" : [
+
+      ],
+      "ar" : [
+        {
+          "id" : 0,
+          "name" : "雨"
+        }
+      ],
+      "dt" : 183456,
+      "fee" : 0,
+      "id" : -40981045517441538,
+      "mv" : 0,
+      "name" : "Day",
+      "no" : 0,
+      "platformSong" : {
+        "album" : "朝",
+        "artists" : "雨",
+        "coverURL" : "https://example.org/art.jpg",
+        "duration" : 183.456,
+        "fee" : 0,
+        "id" : 0,
+        "name" : "Day",
+        "pluginData" : {
+          "_album" : {
+            "id" : "R71",
+            "name" : "朝"
+          },
+          "_artists" : [
+            {
+              "id" : "A72",
+              "name" : "雨"
+            }
+          ],
+          "_id" : "ABC-700:old"
+        },
+        "source" : "sample.audio"
+      },
+      "tns" : [
+
+      ]
+    },
+    "progress" : 29.087,
+    "queueRevision" : "B17EA5E5-447A-4378-9F44-0BEA86B16C58",
+    "repeatMode" : "one"
+  },
+  "revision" : {
+    "counter" : 71,
+    "deviceID" : "E764532D-350C-4526-B3C7-F30BB0388942"
+  },
+  "schemaVersion" : 1,
+  "updatedAt" : 784816256.125
+}

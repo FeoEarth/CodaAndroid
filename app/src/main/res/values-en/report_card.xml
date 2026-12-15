@@ -1,0 +1,24 @@
+<resources>
+    <string name="report_card_share">Share Listening Report</string>
+    <string name="report_card_done">Done</string>
+    <string name="report_card_send">Share Image</string>
+    <string name="report_card_save">Save to Photos</string>
+    <string name="report_card_saved">Saved to Photos</string>
+    <string name="report_card_save_failed">Couldn’t save the image. Try again.</string>
+    <string name="report_card_share_failed">Couldn’t share the image. Try again.</string>
+    <string name="report_card_retry">Try Again</string>
+    <string name="report_card_title">My Listening Report</string>
+    <string name="report_card_description">My Listening Report · %1$s</string>
+    <string name="report_card_minutes">minutes</string>
+    <string name="report_card_plays">plays</string>
+    <string name="report_card_tracks">songs</string>
+    <string name="report_card_artists">artists</string>
+    <string name="report_card_days">days</string>
+    <string name="report_card_favorite">Favorite Song</string>
+    <string name="report_card_listened">%1$d plays</string>
+    <string name="report_card_top_tracks">TOP SONGS</string>
+    <string name="report_card_times">%1$d plays</string>
+    <string name="report_card_top_artists">Favorite Artists</string>
+    <string name="report_card_credit">Made with Coda</string>
+    <string name="report_card_storage_denied">Allow storage access to save images to Photos.</string>
+</resources>

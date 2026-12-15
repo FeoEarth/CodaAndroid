@@ -1,0 +1,147 @@
+{
+  "accountID" : 65241,
+  "automaticOrder" : false,
+  "isFM" : false,
+  "orderedQueue" : [
+    0,
+    0,
+    1
+  ],
+  "playNext" : [
+    2
+  ],
+  "queue" : [
+    0,
+    1,
+    0
+  ],
+  "shuffled" : true,
+  "source" : {
+    "playlist" : {
+      "_0" : 209
+    }
+  },
+  "tracks" : [
+    {
+      "al" : {
+        "id" : 0,
+        "name" : "朝"
+      },
+      "alia" : [
+
+      ],
+      "ar" : [
+        {
+          "id" : 0,
+          "name" : "雨"
+        }
+      ],
+      "dt" : 183456,
+      "fee" : 0,
+      "id" : -40981045517441538,
+      "mv" : 0,
+      "name" : "Day",
+      "no" : 0,
+      "platformSong" : {
+        "album" : "朝",
+        "artists" : "雨",
+        "coverURL" : "https://example.org/art.jpg",
+        "duration" : 183.456,
+        "fee" : 0,
+        "id" : 0,
+        "name" : "Day",
+        "pluginData" : {
+          "_album" : {
+            "id" : "R71",
+            "name" : "朝"
+          },
+          "_artists" : [
+            {
+              "id" : "A72",
+              "name" : "雨"
+            }
+          ],
+          "_id" : "ABC-700:old"
+        },
+        "source" : "sample.audio"
+      },
+      "tns" : [
+
+      ]
+    },
+    {
+      "al" : {
+        "id" : 0,
+        "name" : "朝"
+      },
+      "alia" : [
+
+      ],
+      "ar" : [
+        {
+          "id" : 0,
+          "name" : "雨"
+        }
+      ],
+      "dt" : 183456,
+      "fee" : 0,
+      "id" : -17934882430532857,
+      "mv" : 0,
+      "name" : "Dawn",
+      "no" : 0,
+      "platformSong" : {
+        "album" : "朝",
+        "artists" : "雨",
+        "coverURL" : "https://example.org/art.jpg",
+        "duration" : 183.456,
+        "fee" : 0,
+        "id" : 0,
+        "name" : "Dawn",
+        "qqAlbumMID" : "Album0001",
+        "qqMediaMid" : "Media0001",
+        "qqMid" : "Mid0001",
+        "source" : "qq"
+      },
+      "tns" : [
+
+      ]
+    },
+    {
+      "al" : {
+        "id" : 0,
+        "name" : "朝"
+      },
+      "alia" : [
+
+      ],
+      "ar" : [
+        {
+          "id" : 0,
+          "name" : "雨"
+        }
+      ],
+      "dt" : 183456,
+      "fee" : 0,
+      "id" : -58380834468368713,
+      "mv" : 0,
+      "name" : "Night",
+      "no" : 0,
+      "platformSong" : {
+        "album" : "朝",
+        "artists" : "雨",
+        "coverURL" : "https://example.org/art.jpg",
+        "duration" : 183.456,
+        "fee" : 0,
+        "id" : 475,
+        "name" : "Night",
+        "qishui" : {
+          "trackID" : "475"
+        },
+        "source" : "qishui"
+      },
+      "tns" : [
+
+      ]
+    }
+  ]
+}

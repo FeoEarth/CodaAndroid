@@ -1,0 +1,9 @@
+<resources>
+    <string name="access_runtime_title">Allow access to this address?</string>
+    <string name="access_runtime_public">“%1$s” needs to reach this public address to continue.\n\n%2$s\n\nCoda remembers your choice if you deny access.</string>
+    <string name="access_runtime_http">“%1$s” needs to reach this address over HTTP. Others may read or change data in transit.\n\n%2$s\n\nCoda remembers your choice if you deny access.</string>
+    <string name="access_runtime_post">“%1$s” will send data to this address. Allow once permits a single submission.\n\n%2$s\n\nCoda remembers your choice if you deny access.</string>
+    <string name="access_runtime_once">Allow once</string>
+    <string name="access_runtime_always">Always allow</string>
+    <string name="access_runtime_deny">Deny</string>
+</resources>

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<resources>
+    <string name="simple_network_mode">Network mode</string>
+    <string name="simple_network_strict">Strict</string>
+    <string name="simple_network_auto_note">Follow system networking and allow HTTP only within the scope approved for each plugin or source.</string>
+    <string name="simple_network_permissions_note">Manage access for plugins and custom sources</string>
+    <string name="simple_network_address_note">Select a plugin or custom source to review individual addresses</string>
+    <string name="simple_network_advanced">Advanced settings</string>
+    <string name="simple_network_expand">Expand</string>
+
+    <string name="simple_lx_link_note">Coda will fetch this address. Plugins and subscriptions require confirmation before saving. New LX scripts need permission to go online after import.</string>
+    <string name="simple_lx_any">Allow all public domains</string>
+    <string name="simple_lx_per_address">Approve each address</string>
+    <string name="simple_lx_review">Scripts can send song details. Allowing all public domains gives the script access to any public domain and port. Approving each address requires confirmation on first access. IP addresses and local services require separate approval. Denials still apply.</string>
+    <string name="simple_lx_media_note">Allowing all public domains also lets the player fetch public audio returned by the script, including HTTP audio that can be intercepted or altered. The script cannot read the audio response.</string>
+    <string name="simple_lx_script_http">Allow script HTTP requests</string>
+    <string name="simple_lx_script_http_note">Applies only to the scope you choose. Unencrypted requests can be intercepted or altered. Credentials and request bodies need separate approval.</string>
+    <string name="simple_lx_media">Allow dynamic public HTTP audio</string>
+    <string name="simple_lx_media_detail">The player can fetch public audio returned by the script. HTTP audio can be intercepted or altered. Global settings and explicit denials still apply. The script cannot read the audio response.</string>
+    <string name="simple_lx_imported">Imported</string>
+    <string name="simple_lx_import_failed">Imported, failed to load</string>
+    <string name="simple_lx_import_offline">Imported without network access</string>
+    <string name="simple_network_pin_note">Allow only this device. Local services may contain private data. Confirm again if its IP changes.</string>
+    <string name="simple_lx_http_active">Allow scripts and the player to use HTTP within the approved scope. Turning this off blocks all HTTP for this source, including audio.</string>
+    <string name="simple_lx_http_limited">Scripts can use HTTP only at individually approved addresses. The player can fetch public audio as specified above.</string>
+</resources>

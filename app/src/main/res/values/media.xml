@@ -1,0 +1,28 @@
+<resources>
+    <string name="widget_compact">Coda · 紧凑</string>
+    <string name="widget_standard">Coda · 标准</string>
+    <string name="widget_large">Coda · 大型</string>
+    <string name="widget_description">查看当前播放，轻点封面打开播放器</string>
+    <string name="media_player">正在播放</string>
+    <string name="media_favorites">本地收藏</string>
+    <string name="media_search">搜索音乐</string>
+    <string name="media_artist">打开 Coda</string>
+    <string name="media_previous">上一首</string>
+    <string name="media_next">下一首</string>
+    <string name="media_play">播放</string>
+    <string name="media_pause">暂停</string>
+    <string name="media_heart">本地收藏</string>
+    <string name="media_shuffle">随机播放</string>
+    <string name="media_repeat">循环播放</string>
+    <color name="shortcut_background">#E94452</color>
+    <string name="widget_configure">小组件外观</string>
+    <style name="WidgetCover">
+        <item name="android:scaleType">centerCrop</item>
+    </style>
+    <style name="WidgetLabel">
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:shadowColor">#99000000</item>
+        <item name="android:shadowRadius">3</item>
+        <item name="android:shadowDy">1</item>
+    </style>
+</resources>

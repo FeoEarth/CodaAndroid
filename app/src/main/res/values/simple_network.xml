@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<resources>
+    <string name="simple_network_mode">网络模式</string>
+    <string name="simple_network_strict">严格</string>
+    <string name="simple_network_auto_note">跟随系统网络，仅在插件或音源获准的范围内使用 HTTP。</string>
+    <string name="simple_network_permissions_note">管理插件和自定义音源的授权</string>
+    <string name="simple_network_address_note">选择插件或自定义音源，按地址调整权限</string>
+    <string name="simple_network_advanced">高级设置</string>
+    <string name="simple_network_expand">展开</string>
+
+    <string name="simple_lx_link_note">将连接此地址读取内容。插件和订阅经确认后保存。新 LX 脚本导入后需授权才能联网。</string>
+    <string name="simple_lx_any">允许所有公网域名</string>
+    <string name="simple_lx_per_address">按地址授权</string>
+    <string name="simple_lx_review">脚本可发送歌曲信息。允许所有公网域名后，脚本可访问任意公网域名和端口。按地址授权时，首次访问需确认。IP 和内网服务需单独授权，已拒绝的地址仍会被阻止。</string>
+    <string name="simple_lx_media_note">允许所有公网域名也会允许播放器读取脚本返回的公网音频，包括可被监听或篡改的 HTTP 音频。脚本无法读取音频响应。</string>
+    <string name="simple_lx_script_http">允许脚本使用 HTTP</string>
+    <string name="simple_lx_script_http_note">仅限所选范围。明文请求可能被监听或篡改，凭证和请求正文需单独授权。</string>
+    <string name="simple_lx_media">允许动态公网 HTTP 音频</string>
+    <string name="simple_lx_media_detail">播放器可读取脚本返回的公网音频。HTTP 音频可能被监听或篡改，仍受全局设置和明确拒绝限制。脚本无法读取音频响应。</string>
+    <string name="simple_lx_imported">已导入</string>
+    <string name="simple_lx_import_failed">已导入，加载失败</string>
+    <string name="simple_lx_import_offline">已导入，未授权联网</string>
+    <string name="simple_network_pin_note">只允许连接该设备。内网服务可能包含私人数据。IP 变化后需重新确认。</string>
+    <string name="simple_lx_http_active">允许脚本和播放器在授权范围内使用 HTTP。关闭后将拒绝此音源的所有 HTTP 请求，包括音频。</string>
+    <string name="simple_lx_http_limited">脚本仅可访问单独授权的 HTTP 地址，播放器可按上述设置读取公网音频。</string>
+</resources>

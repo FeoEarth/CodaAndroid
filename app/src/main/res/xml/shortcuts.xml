@@ -1,0 +1,17 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="player" android:shortcutShortLabel="@string/media_player"
+        android:icon="@drawable/shortcut_player">
+        <intent android:action="android.intent.action.VIEW" android:data="coda://player"
+            android:targetPackage="org.feoearth.coda" android:targetClass="org.feoearth.coda.MainActivity"/>
+    </shortcut>
+    <shortcut android:shortcutId="favorites" android:shortcutShortLabel="@string/media_favorites"
+        android:icon="@drawable/shortcut_favorites">
+        <intent android:action="android.intent.action.VIEW" android:data="coda://favorites"
+            android:targetPackage="org.feoearth.coda" android:targetClass="org.feoearth.coda.MainActivity"/>
+    </shortcut>
+    <shortcut android:shortcutId="search" android:shortcutShortLabel="@string/media_search"
+        android:icon="@drawable/shortcut_search">
+        <intent android:action="android.intent.action.VIEW" android:data="coda://search"
+            android:targetPackage="org.feoearth.coda" android:targetClass="org.feoearth.coda.MainActivity"/>
+    </shortcut>
+</shortcuts>

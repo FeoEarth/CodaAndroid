@@ -1,0 +1,16 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:name="Note" android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF" android:pathData="
+        M8,6 C8,4.9 8.5,4.3 9.6,4.08 L19,2.2
+        C20.35,1.93 21.2,2.55 21.2,3.92 V15.45
+        C21.2,17.75 19.15,19.45 16.65,19.45
+        C14.75,19.45 13.45,18.38 13.45,16.78
+        C13.45,14.95 15.06,13.75 17.24,13.38 L18.42,13.18
+        Q19,13.08 19,12.48 V7.2 Q19,6.6 18.4,6.72
+        L10.84,8.23 Q10.2,8.36 10.2,9 V17.65
+        C10.2,19.95 8.15,21.65 5.65,21.65
+        C3.75,21.65 2.45,20.58 2.45,18.98
+        C2.45,17.15 4.06,15.95 6.24,15.58 L7.42,15.38
+        Q8,15.28 8,14.68 Z" />
+</vector>

@@ -1,0 +1,6 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<resources>
+    <string name="search_empty">没有找到相关结果</string>
+    <string name="search_sign_in">登录后查看更多搜索结果</string>
+    <string name="search_provider_sign_in">登录 %1$s 后查看更多搜索结果</string>
+</resources>

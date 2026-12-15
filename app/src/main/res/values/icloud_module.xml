@@ -1,0 +1,24 @@
+<resources>
+    <string name="icloud_module_title">iCloud Drive 模块</string>
+    <string name="icloud_module_installed">已安装 · 版本 %1$s</string>
+    <string name="icloud_module_optional">版本 %1$s · 启用时下载 %2$s</string>
+    <string name="icloud_module_paused">已暂停 · %1$s / %2$s</string>
+    <string name="icloud_module_info">Coda 通过非官方接口接入 iCloud Drive。确认后将从 GitHub 下载原生模块 %1$s（%2$s）。只有签名和文件完整性验证通过后才会加载。</string>
+    <string name="icloud_module_download">下载模块</string>
+    <string name="icloud_module_redownload">重新下载</string>
+    <string name="icloud_module_resume">继续下载</string>
+    <string name="icloud_module_remove">移除模块</string>
+    <string name="icloud_module_remove_info">仅移除此设备上的模块和下载文件，保留云端数据。正在使用的模块会在下次启动 Coda 时移除。</string>
+    <string name="icloud_module_retry">重试</string>
+    <string name="icloud_module_progress">正在下载 · %1$s / %2$s</string>
+    <string name="icloud_module_verifying">正在校验模块…</string>
+    <string name="icloud_module_restart">重新启动 Coda 后生效。</string>
+    <string name="icloud_module_removing">下次启动 Coda 时移除模块。</string>
+    <string name="icloud_module_replacing">已完成下载，下次启动 Coda 时启用。</string>
+    <string name="icloud_module_disconnect">关闭 iCloud Drive 同步后可移除模块。</string>
+    <string name="icloud_module_invalid">模块未通过安全校验，请重新下载。</string>
+    <string name="icloud_module_download_error">下载未完成，请检查网络和可用空间后重试。</string>
+    <string name="icloud_module_load_error">无法加载此模块，请检查设备兼容性或重新下载。</string>
+    <string name="icloud_module_unsupported">当前设备不支持此模块。</string>
+    <string name="icloud_module_storage_error">无法访问模块文件，请检查设备存储后重试。</string>
+</resources>

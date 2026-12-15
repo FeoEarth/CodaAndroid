@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name" translatable="false">Coda</string>
+    <style name="CodaTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#FFFFFF</item>
+        <item name="android:colorAccent">#EC4949</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>

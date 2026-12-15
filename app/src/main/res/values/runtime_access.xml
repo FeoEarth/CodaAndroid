@@ -1,0 +1,9 @@
+<resources>
+    <string name="access_runtime_title">允许访问此地址吗？</string>
+    <string name="access_runtime_public">“%1$s”需要访问以下公网地址才能继续。\n\n%2$s\n\n选择“不允许”后将记住此决定。</string>
+    <string name="access_runtime_http">“%1$s”需要通过 HTTP 访问以下地址。传输内容可能被查看或修改。\n\n%2$s\n\n选择“不允许”后将记住此决定。</string>
+    <string name="access_runtime_post">“%1$s”将向以下地址提交数据。选择“允许一次”只会放行这一次提交。\n\n%2$s\n\n选择“不允许”后将记住此决定。</string>
+    <string name="access_runtime_once">允许一次</string>
+    <string name="access_runtime_always">始终允许</string>
+    <string name="access_runtime_deny">不允许</string>
+</resources>

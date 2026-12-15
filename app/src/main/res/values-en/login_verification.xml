@@ -1,0 +1,7 @@
+<resources>
+    <string name="login_profile_dns">Authorized. DNS could not resolve the account service. Check your connection or VPN and retry here.</string>
+    <string name="login_profile_proxy">Authorized. The proxy could not reach the account service. Check your proxy and retry here.</string>
+    <string name="login_profile_network">Authorized. The connection failed while retrieving your profile. Retry here when you are back online.</string>
+    <string name="login_profile_loading">Retrieving your profile…</string>
+    <string name="login_profile_continue">Continue verification</string>
+</resources>

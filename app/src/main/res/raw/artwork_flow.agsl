@@ -1,0 +1,144 @@
+// Port of Coda v0.1.5 artworkFlowFragment (dbcd5f7), AGPL-3.0-or-later.
+// Frame-constant trig, normalizations, and reciprocals are hoisted to CPU uniforms
+// in AgslFluidRenderer while preserving mathematically identical pixel output.
+uniform shader currentCover;
+uniform shader previousCover;
+uniform float2 currentSize;
+uniform float2 previousSize;
+uniform float2 size;
+// geom: (1/size.x, 1/size.y, aspect.x, aspect.y)
+uniform float4 geom;
+// invAspect: (1/aspect.x, 1/aspect.y)
+uniform float2 invAspect;
+// frameA: (time, fold, detail * 0.008, blend)
+uniform float4 frameA;
+// frameRot: (sin(mainAngle), cos(mainAngle), 1/(diag*zoom), 1/(side*zoom))
+uniform float4 frameRot;
+// layer0Rot: (sin(t*0.065), cos(t*0.065), sin(tilt), cos(tilt))
+uniform float4 layer0Rot;
+// layer1Params: (sin(angle1), cos(angle1), offset1.x, offset1.y)
+uniform float4 layer1Params;
+// layer2Params: (sin(angle2), cos(angle2), offset2.x, offset2.y)
+uniform float4 layer2Params;
+// motifFrame: (center.x, center.y, drift.x, drift.y)
+uniform float4 motifFrame;
+// motifInvScale: (invCurMotif.x, invCurMotif.y, invPrevMotif.x, invPrevMotif.y)
+uniform float4 motifInvScale;
+// gradeA: (darkScale, colorAllowance, ceiling, darkness)
+uniform float4 gradeA;
+// gradeB: (contrast * 0.10, 0.10 * darkness, 0, 0)
+uniform float4 gradeB;
+// Per-lens precomputed uniforms:
+// lensAi: (center.x, center.y, level, 1/(radius*radius))
+// lensBi: (sin(rot), cos(rot), 1/(1+level*0.60), 1+level*0.20)
+uniform float4 lensA0, lensB0;
+uniform float4 lensA1, lensB1;
+uniform float4 lensA2, lensB2;
+uniform float4 lensA3, lensB3;
+uniform float4 lensA4, lensB4;
+uniform float4 lensA5, lensB5;
+
+float3 coverSample(bool prior, float2 uv) {
+    float2 clamped = clamp(uv, 0.0, 1.0);
+    if (prior) return previousCover.eval(clamped * previousSize).rgb;
+    return currentCover.eval(clamped * currentSize).rgb;
+}
+
+float2 rotateSC(float2 p, float s, float c) {
+    return float2(c * p.x + s * p.y, c * p.y - s * p.x);
+}
+
+float2 rotatePoint(float2 p, float angle) {
+    float s = sin(angle), c = cos(angle);
+    return float2(c * p.x + s * p.y, c * p.y - s * p.x);
+}
+
+float3 applyLens(float2 screenUV, float4 a, float4 b, float twistAmt, float weightScale, float3 accum) {
+    float level = a.z;
+    if (level < 0.001) return accum;
+    float2 delta = (screenUV - a.xy) * geom.zw;
+    float2 local = rotateSC(delta, b.x, b.y) * b.zw;
+    float falloff = exp(-dot(local, local) * a.w) * level;
+    float2 twisted = rotatePoint(delta, twistAmt * falloff);
+    float weight = falloff * weightScale;
+    float2 deltaShift = (twisted * (1.0 - weight) - delta) * invAspect;
+    return float3(accum.xy + deltaShift, accum.z + weight);
+}
+
+float2 spotLensUV(float2 screenUV) {
+    float3 acc = float3(0.0);
+    acc = applyLens(screenUV, lensA0, lensB0,  0.336, 0.413, acc);
+    acc = applyLens(screenUV, lensA1, lensB1, -0.304, 0.387, acc);
+    acc = applyLens(screenUV, lensA2, lensB2,  0.288, 0.333, acc);
+    acc = applyLens(screenUV, lensA3, lensB3, -0.288, 0.320, acc);
+    acc = applyLens(screenUV, lensA4, lensB4,  0.304, 0.307, acc);
+    acc = applyLens(screenUV, lensA5, lensB5, -0.320, 0.307, acc);
+    return screenUV + acc.xy * min(1.0, 0.44 / max(acc.z, 0.001));
+}
+
+float3 artworkComposition(bool prior, float2 baseUV, float2 uv1, float alpha1, float2 uv2, float alpha2, float2 motifRotPoint) {
+    float3 color = coverSample(prior, baseUV);
+    color = mix(color, coverSample(prior, uv1), alpha1);
+    color = mix(color, coverSample(prior, uv2), alpha2);
+    float2 invScale = prior ? motifInvScale.zw : motifInvScale.xy;
+    float2 motifUV = motifRotPoint * invScale + 0.5;
+    float2 margin = min(motifUV, 1.0 - motifUV);
+    float2 feather = smoothstep(float2(0.0), float2(0.18), margin);
+    return mix(color, coverSample(prior, motifUV), 0.54 * feather.x * feather.y);
+}
+
+half4 main(float2 position) {
+    float2 screenUV = position * geom.xy;
+    float2 lensUV = spotLensUV(screenUV);
+    float2 uv = lensUV;
+    float2 p = uv - 0.5;
+    float t = frameA.x;
+    // Treble ripple + broad fold warp (position-dependent trig only).
+    if (frameA.z > 0.00001) {
+        uv += float2(sin(p.y * 7.0 + t * 0.31), cos(p.x * 6.0 - t * 0.27)) * frameA.z;
+    }
+    uv += float2(sin(p.y * 4.8 + t * 0.13), cos(p.x * 4.1 - t * 0.11)) * frameA.y;
+    uv = rotateSC(uv - 0.5, frameRot.x, frameRot.y) * 0.84 + 0.5;
+
+    // Precompute shared layer UVs and rotated motif point once (reused across crossfade).
+    float2 flowPoint = (uv - 0.5) * size;
+    float2 baseUV = rotateSC(flowPoint, layer0Rot.x, layer0Rot.y) * frameRot.z + 0.5;
+    float2 scaledFlow = flowPoint * frameRot.w;
+    float2 uv1 = rotateSC(scaledFlow - layer1Params.zw, layer1Params.x, layer1Params.y) + 0.5;
+    float edge1 = min(min(uv1.x, uv1.y), min(1.0 - uv1.x, 1.0 - uv1.y));
+    float alpha1 = smoothstep(0.0, 0.24, edge1) * 0.78;
+    float2 uv2 = rotateSC(scaledFlow - layer2Params.zw, layer2Params.x, layer2Params.y) + 0.5;
+    float edge2 = min(min(uv2.x, uv2.y), min(1.0 - uv2.x, 1.0 - uv2.y));
+    float alpha2 = smoothstep(0.0, 0.24, edge2) * 0.78;
+    float2 motifRotPoint = rotateSC((lensUV - motifFrame.xy) * size - motifFrame.zw, layer0Rot.z, layer0Rot.w);
+
+    float blend = frameA.w;
+    float3 color;
+    if (blend >= 0.999) {
+        color = artworkComposition(false, baseUV, uv1, alpha1, uv2, alpha2, motifRotPoint);
+    } else if (blend <= 0.001) {
+        color = artworkComposition(true, baseUV, uv1, alpha1, uv2, alpha2, motifRotPoint);
+    } else {
+        color = mix(
+            artworkComposition(true, baseUV, uv1, alpha1, uv2, alpha2, motifRotPoint),
+            artworkComposition(false, baseUV, uv1, alpha1, uv2, alpha2, motifRotPoint),
+            blend
+        );
+    }
+
+    float luminance = dot(color, float3(0.299, 0.587, 0.114));
+    color = clamp(luminance + (color - luminance) * 1.65, 0.0, 1.0);
+    color *= gradeA.x;
+    float peak = max(color.r, max(color.g, color.b));
+    float brightness = dot(color, float3(0.299, 0.587, 0.114));
+    float highlight = mix(peak, brightness, gradeA.y);
+    color *= min(1.0, gradeA.z / max(highlight, 0.001));
+    float lightBottomShade = smoothstep(0.55, 1.0, screenUV.y) * 0.05;
+    float darkBottomShade = smoothstep(0.15, 1.0, screenUV.y) * 0.14;
+    float bottomShade = mix(lightBottomShade, darkBottomShade, gradeA.w);
+    float edgeShade = smoothstep(0.28, 0.75, length(screenUV - 0.5)) * gradeB.y;
+    color *= 1.0 - bottomShade - edgeShade - gradeB.x;
+    float noise = fract(52.9829189 * fract(dot(position, float2(0.06711056, 0.00583715)))) - 0.5;
+    color = clamp(max(color, 0.015) + noise / 255.0, 0.0, 1.0);
+    return half4(half3(color), 1.0);
+}

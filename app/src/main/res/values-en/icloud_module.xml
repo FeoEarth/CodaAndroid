@@ -1,0 +1,24 @@
+<resources>
+    <string name="icloud_module_title">iCloud Drive module</string>
+    <string name="icloud_module_installed">Installed · Version %1$s</string>
+    <string name="icloud_module_optional">Version %1$s · Download %2$s when enabled</string>
+    <string name="icloud_module_paused">Paused · %1$s / %2$s</string>
+    <string name="icloud_module_info">Coda connects to iCloud Drive through an unofficial interface. If you confirm, Coda will download native module %1$s (%2$s) from GitHub and verify its signature and file integrity before loading it.</string>
+    <string name="icloud_module_download">Download module</string>
+    <string name="icloud_module_redownload">Download again</string>
+    <string name="icloud_module_resume">Resume download</string>
+    <string name="icloud_module_remove">Remove module</string>
+    <string name="icloud_module_remove_info">Remove the module and download files on this device. Cloud data stays intact. A module in use will be removed the next time Coda starts.</string>
+    <string name="icloud_module_retry">Retry</string>
+    <string name="icloud_module_progress">Downloading · %1$s / %2$s</string>
+    <string name="icloud_module_verifying">Verifying module…</string>
+    <string name="icloud_module_restart">Changes take effect after restarting Coda.</string>
+    <string name="icloud_module_removing">Coda will remove the module on its next launch.</string>
+    <string name="icloud_module_replacing">Download complete. Restart Coda to use this module.</string>
+    <string name="icloud_module_disconnect">Turn off iCloud Drive sync to remove the module.</string>
+    <string name="icloud_module_invalid">The module failed verification. Download it again.</string>
+    <string name="icloud_module_download_error">Download incomplete. Check your network and available space, then retry.</string>
+    <string name="icloud_module_load_error">Unable to load the module. Check compatibility or download it again.</string>
+    <string name="icloud_module_unsupported">This device does not support the module.</string>
+    <string name="icloud_module_storage_error">Cannot access module files. Check device storage and retry.</string>
+</resources>

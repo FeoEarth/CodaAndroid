@@ -1,0 +1,9 @@
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="250dp" android:minHeight="52dp"
+    android:minResizeWidth="110dp" android:minResizeHeight="50dp"
+    android:targetCellWidth="4" android:targetCellHeight="1"
+    android:resizeMode="horizontal|vertical" android:widgetCategory="home_screen"
+    android:configure="org.feoearth.coda.WidgetConfigActivity"
+    android:widgetFeatures="reconfigurable|configuration_optional"
+    android:updatePeriodMillis="0" android:description="@string/widget_description"
+    android:initialLayout="@layout/widget_standard" android:previewLayout="@layout/widget_standard"/>

@@ -1,0 +1,6 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<resources>
+    <string name="search_empty">No matching results</string>
+    <string name="search_sign_in">Sign in to see more search results</string>
+    <string name="search_provider_sign_in">Sign in to %1$s to see more search results</string>
+</resources>

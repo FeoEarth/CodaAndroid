@@ -1,0 +1,11 @@
+<resources>
+    <string name="home_scenes">Listening modes</string>
+    <string name="home_scenes_login">Sign in</string>
+    <string name="home_scenes_retry">Retry</string>
+    <string name="home_scenes_unavailable">Playback unavailable</string>
+    <string name="home_scenes_play">Play recommendations for this mode</string>
+    <string name="home_scenes_token_missing">Add token</string>
+    <string name="home_scenes_token_rejected">Check token</string>
+    <string name="home_scenes_authorize_account">Authorize account</string>
+    <string name="home_scenes_authorize_guest">Allow guest access</string>
+</resources>

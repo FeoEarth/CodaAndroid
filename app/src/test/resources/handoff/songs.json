@@ -1,0 +1,169 @@
+[
+  {
+    "al" : {
+      "id" : 0,
+      "name" : "朝"
+    },
+    "alia" : [
+
+    ],
+    "ar" : [
+      {
+        "id" : 0,
+        "name" : "雨"
+      }
+    ],
+    "dt" : 183456,
+    "fee" : 0,
+    "id" : 149,
+    "mv" : 0,
+    "name" : "Rain",
+    "no" : 0,
+    "platformSong" : {
+      "album" : "朝",
+      "artists" : "雨",
+      "coverURL" : "https://example.org/art.jpg",
+      "duration" : 183.456,
+      "fee" : 0,
+      "id" : 149,
+      "name" : "Rain",
+      "pluginData" : {
+        "_album" : {
+          "id" : "R71",
+          "name" : "朝"
+        },
+        "_artists" : [
+          {
+            "id" : "A72",
+            "name" : "雨"
+          }
+        ],
+        "_id" : "149"
+      },
+      "source" : "netease"
+    },
+    "tns" : [
+
+    ]
+  },
+  {
+    "al" : {
+      "id" : 0,
+      "name" : "朝"
+    },
+    "alia" : [
+
+    ],
+    "ar" : [
+      {
+        "id" : 0,
+        "name" : "雨"
+      }
+    ],
+    "dt" : 183456,
+    "fee" : 0,
+    "id" : -18838629009337442,
+    "mv" : 0,
+    "name" : "Snow",
+    "no" : 0,
+    "platformSong" : {
+      "album" : "朝",
+      "artists" : "雨",
+      "coverURL" : "https://example.org/art.jpg",
+      "duration" : 183.456,
+      "fee" : 0,
+      "id" : 0,
+      "kugouAlbumAudioId" : "5532",
+      "kugouHash" : "ABCDEF123",
+      "name" : "Snow",
+      "source" : "kugou"
+    },
+    "tns" : [
+
+    ]
+  },
+  {
+    "al" : {
+      "id" : 0,
+      "name" : "朝"
+    },
+    "alia" : [
+
+    ],
+    "ar" : [
+      {
+        "id" : 0,
+        "name" : "雨"
+      }
+    ],
+    "dt" : 183456,
+    "fee" : 0,
+    "id" : -54044782359547819,
+    "mv" : 0,
+    "name" : "Wind",
+    "no" : 0,
+    "platformSong" : {
+      "album" : "朝",
+      "artists" : "雨",
+      "bodian" : {
+        "musicID" : "783"
+      },
+      "coverURL" : "https://example.org/art.jpg",
+      "duration" : 183.456,
+      "fee" : 0,
+      "id" : 783,
+      "name" : "Wind",
+      "source" : "bodian"
+    },
+    "tns" : [
+
+    ]
+  },
+  {
+    "al" : {
+      "id" : 0,
+      "name" : "朝"
+    },
+    "alia" : [
+
+    ],
+    "ar" : [
+      {
+        "id" : 0,
+        "name" : "雨"
+      }
+    ],
+    "dt" : 183456,
+    "fee" : 0,
+    "id" : -42238105496527246,
+    "mv" : 0,
+    "name" : "Thunder",
+    "no" : 0,
+    "platformSong" : {
+      "album" : "朝",
+      "artists" : "雨",
+      "coverURL" : "https://example.org/art.jpg",
+      "duration" : 183.456,
+      "fee" : 0,
+      "id" : 0,
+      "name" : "Thunder",
+      "pluginData" : {
+        "_album" : {
+          "id" : "R71",
+          "name" : "朝"
+        },
+        "_artists" : [
+          {
+            "id" : "A72",
+            "name" : "雨"
+          }
+        ],
+        "_id" : "m0000007"
+      },
+      "source" : "qq"
+    },
+    "tns" : [
+
+    ]
+  }
+]

@@ -1,0 +1,11 @@
+[
+  {
+    "protocol": "sodam@1",
+    "target": "https://api.qishui.com/",
+    "endpoint": "https://signer.lingchuanbio.com/sign",
+    "migration": {
+      "routePin": "c9a8652fd7e58c4b8b964f9ed3c83d059423570776bf91dd4b489c7275341a39",
+      "credentialPin": "93a5ad5ef59acb69ee67152d84de9ef056dae6837950538e3c72f6a88ff81e84"
+    }
+  }
+]

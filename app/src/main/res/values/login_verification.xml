@@ -1,0 +1,7 @@
+<resources>
+    <string name="login_profile_dns">已授权，但账号服务域名解析失败。检查网络或 VPN 后可继续验证。</string>
+    <string name="login_profile_proxy">已授权，但代理暂时无法连接账号服务。请检查代理后继续验证。</string>
+    <string name="login_profile_network">已授权，获取账号资料时连接中断。网络恢复后可继续验证。</string>
+    <string name="login_profile_loading">正在获取账号资料…</string>
+    <string name="login_profile_continue">继续验证</string>
+</resources>

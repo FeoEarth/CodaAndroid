@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+cmake_minimum_required(VERSION 3.22.1)
+project(coda-beatnet LANGUAGES CXX)
+add_library(coda-beatnet SHARED bridge.cpp features.cpp inference.cpp)
+target_compile_features(coda-beatnet PRIVATE cxx_std_17)
+target_compile_options(coda-beatnet PRIVATE -O3 -fvisibility=hidden -fno-math-errno)
+target_link_options(coda-beatnet PRIVATE "-Wl,-z,max-page-size=16384")
+if(NOT ANDROID)
+    find_package(JNI REQUIRED)
+    target_include_directories(coda-beatnet PRIVATE ${JNI_INCLUDE_DIRS})
+endif()

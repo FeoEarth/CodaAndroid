@@ -1,0 +1,4 @@
+gradlew.bat text eol=crlf
+app/src/main/assets/icloud/manifest.json text eol=lf
+app/src/main/assets/icloud/manifest.sig binary
+app/src/main/assets/icloud/signing.pem text eol=lf

@@ -1,0 +1,18 @@
+<resources>
+    <string name="widget_compact">Coda · Compact</string>
+    <string name="widget_standard">Coda · Standard</string>
+    <string name="widget_large">Coda · Large</string>
+    <string name="widget_description">See what is playing. Tap the cover to open the player.</string>
+    <string name="media_player">Now Playing</string>
+    <string name="media_favorites">Local Favorites</string>
+    <string name="media_search">Search Music</string>
+    <string name="media_artist">Open Coda</string>
+    <string name="media_previous">Previous Track</string>
+    <string name="media_next">Next Track</string>
+    <string name="media_play">Play</string>
+    <string name="media_pause">Pause</string>
+    <string name="media_heart">Local Favorites</string>
+    <string name="media_shuffle">Shuffle</string>
+    <string name="media_repeat">Repeat</string>
+    <string name="widget_configure">Widget Appearance</string>
+</resources>

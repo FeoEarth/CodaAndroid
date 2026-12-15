@@ -1,0 +1,24 @@
+<resources>
+    <string name="report_card_share">分享听歌报告</string>
+    <string name="report_card_done">完成</string>
+    <string name="report_card_send">分享图片</string>
+    <string name="report_card_save">保存到相册</string>
+    <string name="report_card_saved">已保存到系统相册</string>
+    <string name="report_card_save_failed">保存失败，请重试</string>
+    <string name="report_card_share_failed">分享失败，请重试</string>
+    <string name="report_card_retry">重新生成</string>
+    <string name="report_card_title">我的听歌报告</string>
+    <string name="report_card_description">我的听歌报告 · %1$s</string>
+    <string name="report_card_minutes">分钟</string>
+    <string name="report_card_plays">次播放</string>
+    <string name="report_card_tracks">首歌</string>
+    <string name="report_card_artists">位歌手</string>
+    <string name="report_card_days">天</string>
+    <string name="report_card_favorite">最爱单曲</string>
+    <string name="report_card_listened">听了 %1$d 次</string>
+    <string name="report_card_top_tracks">TOP 歌曲</string>
+    <string name="report_card_times">%1$d 次</string>
+    <string name="report_card_top_artists">最爱歌手</string>
+    <string name="report_card_credit">由 Coda 生成</string>
+    <string name="report_card_storage_denied">请允许存储权限以保存图片到相册</string>
+</resources>

@@ -1,0 +1,44 @@
+{
+  "assets": [
+    {
+      "abi": "arm64-v8a",
+      "compressedSha256": "62d210f53ddc18766d2d5f45cfe2d14854737fa2a41d9af7dabeba12409a724b",
+      "compressedSize": 2518029,
+      "file": "coda-icloud-1.0.0-arm64-v8a.so.gz",
+      "sha256": "0cc037643040d790a0f975fe10dc48a2cc95050675e0dcd7ca8d10bf43eaf3e7",
+      "size": 6498504
+    },
+    {
+      "abi": "armeabi-v7a",
+      "compressedSha256": "a8f3b7b8463d8e7250d35d68e878e20203d1154e17599abd22820d7a97e41ef8",
+      "compressedSize": 2691593,
+      "file": "coda-icloud-1.0.0-armeabi-v7a.so.gz",
+      "sha256": "b3c67c5eb3f6ef072cba6d8a526a3fddec4b70a9f7ddb5a17375416f60902e0d",
+      "size": 6506836
+    },
+    {
+      "abi": "x86_64",
+      "compressedSha256": "a7a3a3fbf516cf2caab093feba4f52f3ffb296e78bcba6d7a304b94ed811e669",
+      "compressedSize": 2744063,
+      "file": "coda-icloud-1.0.0-x86_64.so.gz",
+      "sha256": "3328cfc61c4351f16f53cc8ed01386038e42b3c67cd08b75f37ccb78e41e18b4",
+      "size": 7059240
+    },
+    {
+      "abi": "x86",
+      "compressedSha256": "8176675413f444c1e2c266e41935d1b0308242c026a6671b664bb3c5299c8591",
+      "compressedSize": 2878558,
+      "file": "coda-icloud-1.0.0-x86.so.gz",
+      "sha256": "4df907e11f7abd07890b45d0c8a149470a0c8fd200c0ba206af3276988a45b1c",
+      "size": 6601932
+    }
+  ],
+  "compression": "gzip",
+  "hostInterface": 1,
+  "minApi": 28,
+  "module": "icloud-drive",
+  "repository": "FeoEarth/CodaAndroid_Release",
+  "schema": 1,
+  "tag": "icloud-drive-v1.0.0",
+  "version": "1.0.0"
+}

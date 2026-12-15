@@ -1,0 +1,11 @@
+<resources>
+    <string name="home_scenes">听歌模式</string>
+    <string name="home_scenes_login">登录</string>
+    <string name="home_scenes_retry">重试</string>
+    <string name="home_scenes_unavailable">暂时无法播放</string>
+    <string name="home_scenes_play">播放此场景的推荐歌曲</string>
+    <string name="home_scenes_token_missing">补充令牌</string>
+    <string name="home_scenes_token_rejected">核对令牌</string>
+    <string name="home_scenes_authorize_account">授权当前账号</string>
+    <string name="home_scenes_authorize_guest">授权匿名请求</string>
+</resources>
