@@ -1,4 +1,4 @@
-name: "0.1.7"
+name: Release
 run-name: "0.1.7"
 on:
   push:
