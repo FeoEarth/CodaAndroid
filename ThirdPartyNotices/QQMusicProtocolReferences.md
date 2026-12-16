@@ -1,5 +1,7 @@
 # QQ Music protocol references
 
+> 历史参考。下文记录上游或旧版平台接口的来源，当前 Android 版由用户安装的插件提供平台服务。[查看当前组件清单](README.md)
+
 The original Swift implementations of playlist creation/subscription, artist
 follow lists and artist/album RPCs were checked against these public protocol
 implementations:

@@ -1,5 +1,7 @@
 # qishui-api protocol reference
 
+> Android 保留音频解码和签名服务授权。下文的旧版登录和平台接口不随当前 APK 分发。[查看当前组件清单](README.md)
+
 Source: https://github.com/guowenye/qishui-api
 
 Reference commit: e409c10fe7441a10d370da7da61d62bbc1e5126c

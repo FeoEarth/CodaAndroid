@@ -1,5 +1,7 @@
 # NetEase client-log protocol
 
+> 历史参考。下文记录上游或旧版平台接口的来源，当前 Android 版由用户安装的插件提供平台服务。[查看当前组件清单](README.md)
+
 `Sources/Coda/Core/API/NeteasePlaybackLog.swift` adapts the NCBL v3 framing,
 ChaCha20 stream encryption, fixed-modulus key wrapping and multipart upload
 contract from NeteaseCloudMusicApiEnhanced/api-enhanced, commit

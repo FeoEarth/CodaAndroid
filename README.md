@@ -1,24 +1,43 @@
-# Coda for Android
+<p align="center">
+  <img src="app/src/main/res/drawable-nodpi/coda_icon.png" width="96" height="96" alt="Coda 应用图标">
+</p>
 
-[Coda](https://github.com/Wow-CaiCai/Coda) 的非官方 Android 移植版。你可以直接播放本地音乐，也可以通过插件接入在线音乐平台，在同一个音乐库中管理歌曲、歌单和播放队列。
+<h1 align="center">Coda for Android</h1>
 
-**Android 8.0+** · **源码版本 0.1.7** · Kotlin / Jetpack Compose / Media3 · [AGPL-3.0](LICENSE)
+<p align="center">
+  <a href="https://github.com/Wow-CaiCai/Coda">Coda</a> 的非官方 Android 移植版<br>
+  在同一个音乐库中播放本地音乐、管理跨平台歌单和查看逐字歌词。
+</p>
 
-[下载 APK](https://github.com/FeoEarth/CodaAndroid/releases/latest) · [更新记录](https://github.com/FeoEarth/CodaAndroid/releases) · [问题反馈](https://github.com/FeoEarth/CodaAndroid/issues) · [隐私说明](PRIVACY.md)
+<p align="center">
+  <strong><a href="https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.7/Coda-Android-v0.1.7.apk">下载 0.1.7 正式版 APK</a></strong>
+  · <a href="https://github.com/FeoEarth/CodaAndroid/releases/latest">最新版本</a>
+  · <a href="PRIVACY.md">隐私说明</a>
+  · <a href="https://github.com/FeoEarth/CodaAndroid/issues/new/choose">反馈问题</a>
+</p>
 
-[快速上手](#快速上手) · [功能一览](#功能一览) · [常见问题](#常见问题) · [从源码构建](#从源码构建)
+## 安装与升级
 
-## 下载
+支持 **Android 8.0 及以上**，推荐 Android 13 及以上。手机和平板使用同一个 APK，包含 arm64-v8a、armeabi-v7a、x86 和 x86_64 四种架构。
 
-从 [Releases](https://github.com/FeoEarth/CodaAndroid/releases) 下载 APK 安装。
+- **首次安装**　下载上方 APK，在设备上打开文件并按系统提示安装。播放本地音乐无需账号或插件。
+- **从 Beta 4 升级**　可直接覆盖安装，建议先备份重要数据。若系统提示签名冲突，请先核对安装来源，卸载会清除应用数据。
+- **获取更新**　应用内没有更新检查。请在 [Releases](https://github.com/FeoEarth/CodaAndroid/releases) 查看版本说明和下载新版本。
 
-- 最低系统版本：Android 8.0（API 26）
-- 推荐系统版本：Android 13.0（API 33）及以上
-- 支持架构：arm64-v8a、armeabi-v7a、x86、x86_64
+<details>
+<summary>核对 0.1.7 安装包和文件完整性</summary>
 
-功能说明以 main 分支为准，已发布版本请参阅对应的更新记录。各音乐平台的功能、音质及下载能力取决于平台、账号权限和实际服务状态。
+包名为 `app.coda.android`，内部版本号（versionCode）为 `12`。下载 [SHA256SUMS](https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.7/SHA256SUMS) 到 APK 所在目录，再运行对应命令。
 
-旧版 Android 使用兼容的玻璃效果。Liquid Glass 和动态背景均可在设置中调整或关闭。AutoMix 和 Android Auto 仍为实验性功能，部分场景尚待真机验证。蓝牙歌词默认关闭，实际显示效果取决于接收设备。
+| 系统 | 校验命令 |
+| --- | --- |
+| Linux | `sha256sum -c SHA256SUMS` |
+| macOS | `shasum -a 256 -c SHA256SUMS` |
+| Windows PowerShell | `Get-FileHash .\Coda-Android-v0.1.7.apk -Algorithm SHA256` |
+
+Windows 用户请将输出与校验文件中的 SHA-256 比对。校验不符时请勿安装。签名证书指纹见 [0.1.7 发布说明](https://github.com/FeoEarth/CodaAndroid/releases/tag/v0.1.7)。
+
+</details>
 
 ## 快速上手
 
@@ -48,6 +67,8 @@
 
 在「设置 → 通用」调整 Liquid Glass、深色模式和动态封面。播放器支持 Cover Flow、悬浮迷你播放器及横屏布局，也适配平板和折叠屏。
 
+旧版 Android 使用兼容的玻璃效果。AutoMix 和 Android Auto 仍为实验性功能。蓝牙歌词默认关闭，显示效果取决于接收设备。Android 9 及以上设备首次启用 iCloud Drive 时，可确认下载[独立签名的原生模块](icloud/README.md)。
+
 ## 常见问题
 
 ### 为什么只有本地音乐？
@@ -66,7 +87,7 @@
 
 长按设置齿轮打开[日志与诊断](DIAGNOSTICS.md)。遇到画面异常，可选择「图形安全模式」后重启。若怀疑与插件、音源或 AutoMix 有关，可改用「完整安全模式」排查。
 
-[提交问题](https://github.com/FeoEarth/CodaAndroid/issues)时，请附上应用版本、设备型号、Android 版本、复现步骤和实际表现。分享日志或截图前，请移除账号、Cookie、令牌和私人链接。
+[提交问题](https://github.com/FeoEarth/CodaAndroid/issues/new/choose)时，请附上应用版本、设备型号、Android 版本、复现步骤和实际表现。分享日志或截图前，请移除账号、Cookie、令牌和私人链接。
 
 ## 进阶使用
 
@@ -105,49 +126,22 @@
 
 ## 从源码构建
 
-安装 JDK 21 和 Android SDK，并在 SDK Manager 中安装以下组件。项目自带 Gradle 8.13 Wrapper，构建 APK 无需安装 Go。
+项目使用 Kotlin、Jetpack Compose 和 Media3。本地调试需要 JDK 21 和 Android SDK，运行 `./gradlew :app:assembleDebug` 即可构建调试包。调试包与发行版使用不同包名，数据各自独立。
 
-| 组件 | 版本 |
-| --- | --- |
-| Android SDK Platform | 36 |
-| Android SDK Build Tools | 35.0.0 |
-| NDK | 27.2.12479018 |
-| CMake | 3.22.1 |
-
-### 本地调试
-
-配置好 Android SDK 路径后，在终端执行以下命令。Windows 用户可将 `./gradlew` 换成 `.\gradlew.bat`。
-
-```bash
-git clone https://github.com/FeoEarth/CodaAndroid.git
-cd CodaAndroid
-./gradlew :app:assembleDebug
-```
-
-Debug APK 位于 `app/build/outputs/apk/debug/`，使用 Android 本机调试签名。签名不同的安装包无法直接覆盖安装。
-
-### 检查与测试
-
-```bash
-./gradlew :app:lintDebug :app:testDebugUnitTest :app:testOptimizedUnitTest
-```
-
-### 优化构建
-
-`./gradlew :app:assembleOptimized` 启用代码和资源压缩，使用独立签名。请在本机的 `~/.gradle/gradle.properties` 设置 `coda.optimized.storeFile`、`coda.optimized.storePassword`、`coda.optimized.keyAlias` 和证书指纹 `coda.optimized.sha256`。密钥密码与密钥库密码不同时另设 `coda.optimized.keyPassword`。请勿把凭证提交到仓库。
-
-Android 9 及以上设备首次启用 iCloud Drive 时，可确认下载[独立签名的原生模块](icloud/README.md)。应用会在加载前验证签名。
+[配置开发环境与运行测试](CONTRIBUTING.md) · [插件接入](docs/plugin-android.md) · [提交改进建议](https://github.com/FeoEarth/CodaAndroid/issues/new/choose)
 
 ## 免责声明
 
+以下为应用内第 5 版条款摘要，完整内容以所安装版本显示为准。
+
 1. **软件性质**　Coda 是开源的第三方音乐播放器，本身不提供音乐内容。Android 版与各音乐平台及原版 Coda 的发行方没有隶属或授权合作关系。
 2. **插件与音源**　请只使用可信的插件和音源脚本，并自行承担账号受限等风险。第三方签名服务经你单独授权后可能收到账号 Cookie。HTTP 明文请求可能被监听或篡改。
-3. **版权与用途**　歌曲、歌词、封面等内容的版权归原权利人所有，仅供个人学习交流。请遵守适用法律和平台条款，支持正版。请勿绕过付费限制，也不要传播相关内容或将其用于商业用途。
+3. **版权与用途**　歌曲、歌词、封面等内容的版权归原权利人所有，仅供个人学习交流。请遵守当地法律法规和相关平台的服务条款，支持正版。请勿绕过付费限制，也不要传播相关内容或将其用于商业用途。
 4. **隐私**　开发者不会自动收集你的数据。第三方服务按功能需要处理相关数据。账号同步默认关闭，单独确认开启后会将音乐平台登录凭证以明文写入所选文件夹。iCloud Drive 通过非官方接口接入，原生模块经你确认后按需下载，签名验证通过后才会加载。
 5. **免责**　本软件按“现状”提供。第三方服务可能变更或停止。在法律允许的范围内，开发者不对使用造成的损失负责。项目以 [GNU AGPL v3.0](LICENSE) 发布。
 6. **其他**　如有侵权，请通过 [GitHub Issues](https://github.com/FeoEarth/CodaAndroid/issues) 联系维护者。条款更新后需重新确认。
 
-在应用设置中点按「查看完整免责声明」可重读第 5 版条款。各功能的数据处理、授权范围和撤销方式见[隐私说明](PRIVACY.md)。
+在应用设置中点按「查看完整免责声明」可重读条款。各功能的数据处理、授权范围和撤销方式见[隐私说明](PRIVACY.md)。
 
 ## 致谢
 
@@ -155,53 +149,17 @@ Android 9 及以上设备首次启用 iCloud Drive 时，可确认下载[独立�
 
 ## 第三方组件
 
-### Android 依赖
+| 项目 | 在 Android 版中的用途 | 使用方式 |
+| --- | --- | --- |
+| [Media3](https://github.com/androidx/media) | 播放与系统媒体控制 | 应用依赖 |
+| [MeloX](ThirdPartyNotices/MeloX.md) | 逐字歌词与 AutoMix | 代码改编 |
+| [BeatNet](ThirdPartyNotices/BeatNet.md) | 节拍与重拍分析 | 内置模型 |
+| [OpenCC](ThirdPartyNotices/OpenCC.md) | 歌词搜索与录音匹配 | 内置词典 |
+| [QuickJS](ThirdPartyNotices/QuickJS.md) | 运行插件和 LX 脚本 | 内置运行时 |
+| [AMLL TTML DB](ThirdPartyNotices/AMLL-TTML-DB.md) | 匹配逐字歌词 | 联网获取 |
+| [rclone](icloud/README.md) | iCloud Drive 接入 | 按需下载，代码改编 |
 
-| 项目 | 许可证 |
-| --- | --- |
-| [Kotlin](https://github.com/JetBrains/kotlin) | Apache-2.0 |
-| [AndroidX](https://github.com/androidx/androidx)（Activity、Lifecycle、WorkManager、DocumentFile） | Apache-2.0 |
-| [Jetpack Compose / Material 3](https://github.com/androidx/androidx) | Apache-2.0 |
-| [Media3 / ExoPlayer](https://github.com/androidx/media) | Apache-2.0 |
-| [Haze](https://github.com/chrisbanes/haze) | Apache-2.0 |
-| [AndroidLiquidGlass（Backdrop）](https://github.com/Kyant0/AndroidLiquidGlass) | Apache-2.0 |
-| [Coil](https://github.com/coil-kt/coil) | Apache-2.0 |
-| [OkHttp](https://github.com/square/okhttp) | Apache-2.0 |
-| [Apache HttpCore 5](https://hc.apache.org/httpcomponents-core-5.3.x/) | Apache-2.0 |
-| [ZXing](https://github.com/zxing/zxing) | Apache-2.0 |
-| [QuickJS 2026-06-04](ThirdPartyNotices/QuickJS.md) | MIT |
-| [quickjs-wrapper 2.4.0（Coda 修改版）](ThirdPartyNotices/QuickJS.md) | Apache-2.0 |
-
-[LX 脚本隔离与验证说明](quickjs/README.md)记录了运行时预算、故障恢复和回归测试。测试使用 [Robolectric 4.18.1](https://github.com/robolectric/robolectric)（MIT）和 [AndroidX Test Runner 1.7.0](https://github.com/android/android-test)（Apache-2.0），两者均只用于测试。
-
-### 上游代码与协议参考
-
-下列致谢也保留历史版本使用过的协议参考。当前 APK 的平台能力由用户自行安装的插件提供。
-
-以下项目由原版 Coda 或 Android 移植引用、改编或用于协议参考，并非全部作为独立库打包进 APK。
-
-| 项目 | 许可证 |
-| --- | --- |
-| [Beans-Music](https://github.com/XIaodou0416/Beans-Music) | MIT |
-| [Lyricify Lyrics Helper](https://github.com/WXRIW/Lyricify-Lyrics-Helper) | Apache-2.0 |
-| [bodian-music-api](https://github.com/Mintcolour/bodian-music-api) / [folia-major](https://github.com/chthollyphile/folia-major) | AGPL-3.0 |
-| [bowen_music](https://github.com/ldm0715/bowen_music) | GPL-3.0 |
-| [qishui-api](https://github.com/guowenye/qishui-api) | MIT |
-| [libresoda](https://github.com/sodahub-org/libresoda) / [SodaM](https://github.com/sodahub-org/sodam)（协议及代码参考） | AGPL-3.0-or-later |
-
-以下组件和参考项目的详细许可见对应版本源码。
-
-| 项目 | 许可证 |
-| --- | --- |
-| [AMLL TTML 逐字歌词库](ThirdPartyNotices/AMLL-TTML-DB.md) | CC0-1.0 |
-| [MeloX](https://github.com/youshen2/MeloX)（歌词同步和 [AutoMix](ThirdPartyNotices/MeloX.md)） | GPL-3.0-only |
-| [BeatNet](ThirdPartyNotices/BeatNet.md)（Mojtaba Heydari，节拍与重拍模型） | CC BY 4.0 |
-| [Lucide](https://github.com/lucide-icons/lucide)（所用图标） | ISC |
-| [NeteaseCloudMusicApiEnhanced](https://github.com/NeteaseCloudMusicApiEnhanced/api-enhanced) | MIT |
-| [QQMusicApi](https://github.com/jsososo/QQMusicApi) / [simple-music](https://github.com/Yyyangshenghao/simple-music) | GPL-3.0 |
-| [qq-music-api](https://github.com/yakult-green-tea/qq-music-api) / [qmweb-sign](https://github.com/jixunmoe/qmweb-sign) | MIT |
-
-感谢以上项目的作者及贡献者。版权声明、参考版本及许可原文见 [ThirdPartyNotices](ThirdPartyNotices) 和各项目的许可证文件。本表仅列出主要组件及已记录的参考项目，不是完整的传递依赖清单。
+感谢各项目的作者和贡献者。更多依赖、许可原文和改编说明见[第三方组件与许可清单](ThirdPartyNotices/README.md)。
 
 ## License
 
@@ -212,13 +170,3 @@ Android 9 及以上设备首次启用 iCloud Drive 时，可确认下载[独立�
 分发修改版本或 APK 时，请遵守适用许可证的源码提供要求。软件按现状提供，不附带保证。
 
 软件的开源许可不包含音乐、歌词、封面及音乐平台的内容版权或商标授权。
-
-### 地区服务限制（Regional Restrictions）
-
-本项目不向以下国家及地区提供：
-
-中国大陆、香港、澳门、台湾、美国、加拿大、英国、欧盟成员国、瑞士、日本、韩国、新加坡、澳大利亚及新西兰。
-
-其他国家及地区的服务可用性亦须遵循当地法律法规。
-
-用户不得利用本项目规避版权保护措施、访问未经授权的音乐内容或从事任何侵犯知识产权的活动。

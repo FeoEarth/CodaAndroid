@@ -1,5 +1,7 @@
 # Lyricify Lyrics Helper
 
+> Android 使用 KRC 歌词解码逻辑。下文的 Swift 请求实现属于上游项目。[查看当前组件清单](README.md)
+
 Source: https://github.com/WXRIW/Lyricify-Lyrics-Helper
 
 Reference commit: `77e7acbcabb14502924fa1d74fa9d8a3a928c59f`

@@ -1,5 +1,7 @@
 # Bodian (波点音乐) protocol reference
 
+> Android 保留 LRCX 歌词时间还原。下文的 Swift 登录和曲库接口属于上游项目。[查看当前组件清单](README.md)
+
 Sources:
 
 - [Mintcolour/bodian-music-api](https://github.com/Mintcolour/bodian-music-api), npm package `bodian-music-api@0.1.2`, GNU Affero General Public License, version 3. The package was extracted from [chthollyphile/folia-major](https://github.com/chthollyphile/folia-major) (AGPL-3.0); Coda checked the integration notes in folia-major at `d88a6f0` (`docs/bodian.md`, `sources/bodian`).
