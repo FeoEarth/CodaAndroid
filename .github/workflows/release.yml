@@ -1,0 +1,28 @@
+name: Release
+run-name: Release 0.1.7
+
+on:
+  push:
+    branches: [upload-v017-484892271]
+    paths: [.github/workflows/release.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify published APK and checksum
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Download and verify Coda Android 0.1.7
+        run: |
+          set -euo pipefail
+          url=https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.7
+          apk=Coda-Android-v0.1.7.apk
+          curl -fsSL --retry 3 "$url/SHA256SUMS" -o SHA256SUMS
+          echo '2ec846ca1b4c65b1b64781586947303a18ce5607038fdefaca6ce0383363fd55  SHA256SUMS' | sha256sum -c -
+          curl -fsSL --retry 3 "$url/$apk" -o "$apk"
+          sha256sum -c SHA256SUMS
+          unzip -tq "$apk"
+          echo 'Verified the published Coda Android 0.1.7 APK and SHA256SUMS.' >> "$GITHUB_STEP_SUMMARY"
