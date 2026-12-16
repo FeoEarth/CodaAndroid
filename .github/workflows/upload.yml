@@ -1,0 +1,28 @@
+name: Upload verified 0.1.7 release files
+on:
+  push:
+    branches: [upload-v017-484892271]
+permissions:
+  contents: write
+jobs:
+  upload:
+    if: github.repository == 'FeoEarth/CodaAndroid'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify checksums and upload to the release draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo '2ec846ca1b4c65b1b64781586947303a18ce5607038fdefaca6ce0383363fd55  SHA256SUMS' | sha256sum -c -
+          sha256sum -c SHA256SUMS
+          gh api repos/FeoEarth/CodaAndroid/releases/484892271 | jq -e '.draft and .tag_name=="v0.1.7" and .target_commitish=="60c4fdcb36d316636ed61f82c07004e10a306fd0" and (.assets|length)==0'
+          gh release upload v0.1.7 Coda-Android-v0.1.7.apk SHA256SUMS -R FeoEarth/CodaAndroid
+          mkdir verify
+          gh release download v0.1.7 -R FeoEarth/CodaAndroid --dir verify --pattern 'Coda-Android-v0.1.7.apk' --pattern 'SHA256SUMS'
+          cmp SHA256SUMS verify/SHA256SUMS
+          cmp Coda-Android-v0.1.7.apk verify/Coda-Android-v0.1.7.apk
