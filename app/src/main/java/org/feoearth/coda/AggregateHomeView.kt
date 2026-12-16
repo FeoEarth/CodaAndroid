@@ -2,6 +2,7 @@
 // Adapted from Coda 0.1.7 AggregateHomeView.swift.
 package org.feoearth.coda
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -113,7 +114,7 @@ internal fun AggregateHomeView(
             ) {
                 if (!wide) {
                     item(key = "home-title") {
-                        Box(Modifier.padding(horizontal = inset)) { PageTitle("推荐") }
+                        Box(Modifier.padding(horizontal = inset)) { PageTitle(PhoneTab.Home.title) }
                     }
                 }
 
@@ -131,13 +132,13 @@ internal fun AggregateHomeView(
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             PlatformPrompt(accounts, PlatformArea.Home, openAccount, wide)
-                            TextButton(onClick = { openPage(PhonePage.Files, null) }) { Text("本地音乐") }
+                            TextButton(onClick = { openPage(PhonePage.Files, null) }) { Text(stringResource(R.string.nav_local_music)) }
                         }
                     }
                     return@LazyColumn
                 }
 
-                // 1. Featured Row ("专属精选推荐")
+                // 1. Featured Row
                 val featuredShown = when {
                     featuredSlots.isNotEmpty() -> featuredSlots
                     browsingProviders.isNotEmpty() && model.aggregateHome.isLoading ->
@@ -150,7 +151,7 @@ internal fun AggregateHomeView(
                         val artwork = remember(scope) { FeaturedArtworkLoader(scope) }
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Text(
-                                "专属精选推荐",
+                                stringResource(R.string.nav_featured),
                                 Modifier.padding(horizontal = inset).semantics { heading() },
                                 fontSize = 22.sp,
                                 fontWeight = FontWeight.Bold,
@@ -201,7 +202,7 @@ internal fun AggregateHomeView(
                             if (action.page == SettingsPage.Overview) openAccount()
                             else settings(action.plugin, action.page)
                         }) {
-                            Text(if (action.page == SettingsPage.Overview) "登录" else action.page.displayTitle(),
+                            Text(if (action.page == SettingsPage.Overview) stringResource(R.string.nav_sign_in) else action.page.displayTitle(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                         }
                         TextButton(onClick = {
@@ -215,7 +216,7 @@ internal fun AggregateHomeView(
                                 if (chart != null && (!sceneOwnsService || chart != SettingsPage.PluginService))
                                     model.aggregateExplore.retryFailedCharts(provider)
                             }
-                        }) { Text("重试", maxLines = 1) }
+                        }) { Text(stringResource(R.string.nav_retry), maxLines = 1) }
                     }
                 }
 
@@ -225,7 +226,7 @@ internal fun AggregateHomeView(
                     sections.isEmpty() && !model.aggregateHome.isLoading && !model.aggregateExplore.chartsLoading) {
                     item(key = "home-login") {
                         TextButton(onClick = openAccount, modifier = Modifier.padding(horizontal = inset)) {
-                            Text("登录后查看推荐", maxLines = 1)
+                            Text(stringResource(R.string.nav_sign_home), maxLines = 1)
                         }
                     }
                 }
@@ -264,7 +265,7 @@ internal fun AggregateHomeView(
                                     }
                                     section.loading -> FeedStatus(true, false, "") {}
                                     else -> Box(Modifier.padding(horizontal = inset)) {
-                                        MutedText("暂无推荐歌曲")
+                                        MutedText(stringResource(R.string.nav_no_recs))
                                     }
                                 }
                             }
@@ -312,7 +313,7 @@ internal fun AggregateHomeView(
                             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                                 AggregateSectionHeader(
                                     provider = section.provider,
-                                    title = "新碟上架",
+                                    title = stringResource(R.string.nav_new_albums),
                                     inset = inset,
                                     onClick = { openCategory("新碟", section.provider) },
                                 )
@@ -340,7 +341,7 @@ internal fun AggregateHomeView(
                             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                                 AggregateSectionHeader(
                                     provider = section.provider,
-                                    title = "推荐歌手",
+                                    title = stringResource(R.string.nav_artist_recs),
                                     inset = inset,
                                     onClick = { openCategory("热门歌手", section.provider) },
                                 )
@@ -364,11 +365,11 @@ internal fun AggregateHomeView(
                     }
                 }
 
-                // 3. Aggregate Charts ("排行榜")
+                // 3. Aggregate Charts
                 if (charts.isNotEmpty() || model.aggregateExplore.chartsLoading) {
                     item(key = "aggregate-home-charts") {
                         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            CatalogSectionHeader("排行榜", Modifier.padding(horizontal = inset)) {
+                            CatalogSectionHeader(stringResource(R.string.nav_charts), Modifier.padding(horizontal = inset)) {
                                 openPage(PhonePage.Charts, null)
                             }
                             if (charts.isNotEmpty()) {

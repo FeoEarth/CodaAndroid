@@ -465,13 +465,6 @@ class CodaModel(private val app: android.app.Application) : AndroidViewModel(app
         signInStepCompleted = library.preferences.getBoolean(OnboardingProgress.SIGN_IN_COMPLETED_KEY, false),
     ))
         private set
-    internal var autoCheckUpdates by mutableStateOf(library.preferences.getBoolean("auto-check-updates", true))
-        private set
-    internal var updateCheck by mutableStateOf<UpdateCheck>(UpdateCheck.Idle)
-        private set
-    internal var startupUpdate by mutableStateOf<AndroidRelease?>(null)
-        private set
-    private var checkedUpdatesAtStartup = false
     private var libraryMessage by mutableStateOf<String?>(null)
     val cloudLibraryStatus get() = libraryMessage
     internal val scriptLibrary = ScriptLibrary(viewModelScope, musicAccounts, aggregateCollections, metadata = collectionMetadata,
@@ -521,7 +514,7 @@ class CodaModel(private val app: android.app.Application) : AndroidViewModel(app
         private set
     var showTranslation by mutableStateOf(library.preferences.getBoolean("lyrics-translation", true))
         private set
-    var showRomanization by mutableStateOf(library.preferences.getBoolean("lyrics-romanization", true))
+    var showRomanization by mutableStateOf(library.preferences.showLyricRomanization)
         private set
     var playbackError by mutableStateOf<String?>(null)
         private set
@@ -536,7 +529,7 @@ class CodaModel(private val app: android.app.Application) : AndroidViewModel(app
         ready = { startupAccountsRestored && musicAccounts.initialized },
         applied = {
             showTranslation = library.preferences.getBoolean("lyrics-translation", true)
-            showRomanization = library.preferences.getBoolean("lyrics-romanization", true)
+            showRomanization = library.preferences.showLyricRomanization
             playbackSources.refreshPreferences()
         }, resumed = ::resetPlaybackContinuation)
 
@@ -1573,7 +1566,7 @@ class CodaModel(private val app: android.app.Application) : AndroidViewModel(app
         }
     }
 
-    fun previous() { controller?.seekToPrevious() }
+    fun previous() { if (!personalFmPlaying) controller?.seekToPrevious() }
     fun next() { controller?.seekToNextMediaItem() }
     fun seek(value: Long, expectedEpoch: Long = clock.epoch) {
         if (pendingPlaybackRequest == null) clock.seek(value, expectedEpoch)
@@ -1616,40 +1609,6 @@ class CodaModel(private val app: android.app.Application) : AndroidViewModel(app
         threads?.close()
         return SongCommentThreads(track, viewModelScope, musicAccounts) { current?.id == track.id }
             .also { songComments = it }.store()
-    }
-
-    internal fun changeAutoCheckUpdates(enabled: Boolean) {
-        autoCheckUpdates = enabled
-        library.preferences.edit().putBoolean("auto-check-updates", enabled).apply()
-    }
-
-    internal fun checkForUpdatesAtStartup() {
-        if (checkedUpdatesAtStartup) return
-        checkedUpdatesAtStartup = true
-        if (RuntimeSafety.mode.extensions && autoCheckUpdates) checkForUpdates(automatic = true)
-    }
-
-    internal fun checkForUpdates(automatic: Boolean = false) {
-        if (updateCheck == UpdateCheck.Checking) return
-        updateCheck = UpdateCheck.Checking
-        viewModelScope.launch {
-            updateCheck = try {
-                val release = withContext(Dispatchers.IO) {
-                    val version = app.packageManager.getPackageInfo(app.packageName, 0).versionName.orEmpty()
-                    AndroidReleases.check(version)
-                }
-                if (automatic && autoCheckUpdates) startupUpdate = release
-                if (release == null) UpdateCheck.UpToDate else UpdateCheck.Available(release)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                if (automatic) UpdateCheck.Idle else UpdateCheck.Failed
-            }
-        }
-    }
-
-    internal fun dismissStartupUpdate(release: AndroidRelease) {
-        if (startupUpdate == release) startupUpdate = null
     }
 
     fun changeAudioQuality(quality: AudioQuality) {

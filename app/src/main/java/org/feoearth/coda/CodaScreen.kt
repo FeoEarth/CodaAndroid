@@ -1,5 +1,6 @@
 package org.feoearth.coda
 
+import androidx.compose.ui.res.stringResource
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
@@ -49,7 +50,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
@@ -218,25 +218,6 @@ fun CodaScreen(
             model.dismissPlaybackNotice()
         }
     }
-    LaunchedEffect(mainPresentationsEnabled) {
-        if (mainPresentationsEnabled) model.checkForUpdatesAtStartup()
-    }
-    val uriHandler = LocalUriHandler.current
-    val startupUpdate = model.startupUpdate
-    LaunchedEffect(startupUpdate) {
-        if (startupUpdate != null) {
-            if (snackbar.showSnackbar("Coda ${startupUpdate.tag} 已发布", actionLabel = "查看",
-                    duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) {
-                try {
-                    uriHandler.openUri(startupUpdate.url)
-                } catch (_: IllegalArgumentException) {
-                    snackbar.showSnackbar("无法打开链接")
-                }
-            }
-            model.dismissStartupUpdate(startupUpdate)
-        }
-    }
-
     val coverFlowFocus = rememberSaveable(saver = CoverFlowFocusStore.Saver) { CoverFlowFocusStore() }
     val coverFlowControls = remember { PhoneCoverFlowControls() }
     val back = {
@@ -398,7 +379,7 @@ fun CodaScreen(
                     if (target != null) openAccount(target) else openSettings(SettingsPage.Plugins)
                 } else {
                     val currentShortcut = landscapeShortcutFor(route)
-                    val nextDest = destinationForLandscapeShortcut(shortcut, navigation, model.musicAccounts.hasRecents)
+                    val nextDest = destinationForLandscapeShortcut(shortcut, navigation)
                     val enteringCoverFlow = allowCoverFlow && coverFlowPage == null && coverFlowPageFor(nextDest) != null
                     if (enteringCoverFlow) {
                         val fromIdx = currentShortcut?.let { LandscapeShortcut.ordered.indexOf(it) } ?: 0
@@ -640,7 +621,7 @@ fun CodaScreen(
                                     onNavigateBack = back,
                                     onSelectShortcut = applyLandscapeShortcut,
                                     pageAfterShortcut = { shortcut ->
-                                        coverFlowPageFor(destinationForLandscapeShortcut(shortcut, navigation, model.musicAccounts.hasRecents))
+                                        coverFlowPageFor(destinationForLandscapeShortcut(shortcut, navigation))
                                     },
                                     modifier = Modifier.fillMaxSize(),
                                 )
@@ -914,20 +895,21 @@ internal fun TrackRow(
     removeLabel: String = "从本地列表移除", libraryStyle: Boolean = false, rank: ChartRank? = null,
     localOptions: (() -> Unit)? = null,
     homeStyle: Boolean = false, searchVersions: List<Track>? = null, playbackIntent: PlaybackIntent = PlaybackIntent.Normal,
+    showProvider: Boolean = false,
 ) {
     val selected by remember(model, track.id) { derivedStateOf { model.current?.id == track.id } }
     val tabVisible = LocalPhoneTabVisible.current
     val actions = rememberCodaMenuState(track.id)
     val colors = MaterialTheme.colorScheme
     val rowStyle = if (homeStyle) {
-        Modifier.combinedClickable(onClick = play, onLongClickLabel = "歌曲操作", onLongClick = { actions.open() })
+        Modifier.combinedClickable(onClick = play, onLongClickLabel = stringResource(R.string.nav_track_actions), onLongClick = { actions.open() })
             .height(homeTrackHeight()).padding(horizontal = 12.dp)
     } else if (libraryStyle) {
-        Modifier.combinedClickable(onClick = play, onLongClickLabel = "歌曲操作", onLongClick = { actions.open() })
+        Modifier.combinedClickable(onClick = play, onLongClickLabel = stringResource(R.string.nav_track_actions), onLongClick = { actions.open() })
             .heightIn(min = 64.dp).padding(horizontal = 12.dp, vertical = 8.dp)
     } else {
         Modifier.clip(RoundedCornerShape(14.dp)).background(if (selected) colors.surfaceVariant else Color.Transparent)
-            .combinedClickable(onClick = play, onLongClickLabel = "歌曲操作", onLongClick = { actions.open() })
+            .combinedClickable(onClick = play, onLongClickLabel = stringResource(R.string.nav_track_actions), onLongClick = { actions.open() })
             .padding(vertical = 7.dp)
     }
     val menu: @Composable () -> Unit = {
@@ -941,6 +923,9 @@ internal fun TrackRow(
             TrackDownloadBadge(model, track, Modifier.align(Alignment.BottomEnd))
         }
         SongText(track, Modifier.weight(1f).padding(start = 12.dp), libraryStyle, selected, homeStyle)
+        if (showProvider) track.playbackProvider?.let {
+            Icon(PlatformMarks[it], it.label, Modifier.padding(start = 6.dp).size(16.dp), tint = colors.onSurfaceVariant)
+        }
         if (!homeStyle) TrackFavoriteIndicator(model, track)
         if (homeStyle) {
             Box(Modifier.padding(start = 12.dp).width(if (rank == null) 36.dp else HomeChartRankWidth),
@@ -958,7 +943,7 @@ internal fun TrackRow(
             color = colors.onSurfaceVariant.copy(alpha = if (libraryStyle) .74f else 1f), modifier = Modifier.padding(start = 8.dp))
         if (libraryStyle) menu() else Box {
             IconButton(onClick = { actions.open() }, modifier = Modifier.size(36.dp)) {
-                Icon(PlayerIcons.More, "歌曲操作", Modifier.size(20.dp))
+                Icon(PlayerIcons.More, stringResource(R.string.nav_track_actions), Modifier.size(20.dp))
             }
             menu()
         }

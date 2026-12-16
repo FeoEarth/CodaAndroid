@@ -18,7 +18,7 @@ import org.robolectric.annotation.Config
 import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
-@Config(application = Application::class, sdk = [26, 35], qualifiers = "w360dp-h800dp-port-mdpi")
+@Config(application = Application::class, sdk = [26, 35], qualifiers = "zh-rCN-w360dp-h800dp-port-mdpi")
 class SettingsGearTest : CodaSettingsComposeFixture() {
     @Test fun releaseAfterLongPressDoesNotOpenTheSettingsList() {
         val opened = mutableListOf<SettingsPage>()

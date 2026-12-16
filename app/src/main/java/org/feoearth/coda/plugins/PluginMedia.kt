@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package org.feoearth.coda
 
+import androidx.media3.common.PlaybackException
+import androidx.media3.datasource.HttpDataSource
 import okhttp3.Call
 import okhttp3.EventListener
 import okhttp3.HttpUrl
@@ -26,6 +28,8 @@ internal class PluginMedia(
     qmc: String? = null,
     val downloadRights: DownloadRights = DownloadRights.Denied,
     private val reserved: List<ServiceSpec> = emptyList(),
+    val ranges: PluginByteRanges? = null,
+    private val rejectAddress: () -> Unit = {},
 ) {
     // Only a download resolution can carry non-denied rights. A playback URL can
     // never turn into a download capability through a shared probe or redirect.
@@ -104,7 +108,15 @@ internal class PluginMedia(
                 }
                 NetworkEvents.response(response.code, NetworkStage.Media)
                 // Keep redirected, possibly signed targets out of Media3 redirected-URI metadata.
-                if (!response.isRedirect) return@Interceptor response.newBuilder().request(initial).build()
+                if (!response.isRedirect) {
+                    try {
+                        ranges?.validate(initial.header("Range"), response)
+                    } catch (error: IOException) {
+                        response.close()
+                        throw error
+                    }
+                    return@Interceptor response.newBuilder().request(initial).build()
+                }
                 response.close()
                 val next = response.header("Location")?.let(request.url::resolve)
                 if (next == null) throw IOException("音频重定向无效")
@@ -135,7 +147,22 @@ internal class PluginMedia(
         })
     }.build()
 
-    val playbackClient: OkHttpClient get() = client
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    fun onPlayerError(error: PlaybackException, id: String): Int? {
+        if (error.errorCode != PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS) return null
+        rejectAddress()
+        val status = generateSequence<Throwable>(error) { it.cause }.take(8)
+            .filterIsInstance<HttpDataSource.InvalidResponseCodeException>()
+            .firstOrNull()?.responseCode?.takeIf { it in 100..599 } ?: 0
+        CodaLogger.event(LogModule.PLAYBACK, "plugin.media.http", LogLevel.ERROR,
+            value = status.toLong(), trace = PlaybackTimeline.traceFor(id))
+        return status
+    }
+
+    fun authorizeRange(raw: String) {
+        checkHop()
+        if (validateTarget(raw) != url) throw IOException("音频请求地址已变更")
+    }
 
     private fun readEmbedded(): Pair<String, Long> {
         val max = 16384L

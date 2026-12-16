@@ -50,7 +50,10 @@ internal fun NowPlayingQualityControl(
     val display = model.playbackQuality
     val served = display.served.takeIf { display.trackId == track.id }
     val switching = display.trackId == track.id && display.switching
-    val title = served?.quality?.let { PlaybackQualityTarget(it).label } ?: "音质"
+    val title = served?.quality?.let { quality ->
+        val index = PlaybackQualityTarget(quality).stopIndex()
+        if (index == null) quality.label else playbackQualityStops[index].label
+    } ?: "音质"
     val tint = Color.White.copy(alpha = .87f)
     Box(modifier, contentAlignment = Alignment.Center) {
         Box(Modifier.widthIn(min = 48.dp).height(24.dp).testTag("nowPlayingAudioQuality")

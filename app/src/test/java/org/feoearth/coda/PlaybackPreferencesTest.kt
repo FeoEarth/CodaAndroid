@@ -9,6 +9,17 @@ import org.junit.Test
 import java.lang.reflect.Proxy
 
 class PlaybackPreferencesTest {
+    @Test fun freshInstallStartsAtExtraAndExistingStandardRemainsExplicit() {
+        val fresh = memoryPreferences(emptyMap())
+        assertEquals(AudioQuality.Extra, currentQualityPreference(fresh).quality)
+        assertEquals("exhigh", fresh.getString("playback-wifi-quality", null))
+        assertEquals("exhigh", fresh.getString("playback-cellular-quality", null))
+
+        val upgraded = memoryPreferences(mapOf("audio-quality" to "standard", "playback-wifi-quality" to "lossless"))
+        assertEquals(AudioQuality.Standard, currentQualityPreference(upgraded).quality)
+        assertEquals("lossless", upgraded.getString("playback-wifi-quality", null))
+    }
+
     @Test fun legacyQualityMigratesToBothNetworksOnceWithoutOverwritingExistingValues() {
         val preferences = memoryPreferences(mapOf(
             "audio-quality" to AudioQuality.Extra.wire,

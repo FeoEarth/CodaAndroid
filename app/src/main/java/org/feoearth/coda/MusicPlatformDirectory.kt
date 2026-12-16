@@ -38,9 +38,6 @@ internal data class PlatformDirectory(
     fun hasCloud(accounts: List<SavedMusicAccount>): Boolean =
         providers(accounts).any { MusicPlatformCapabilities.supports(it, PlatformCapability.Cloud) }
 
-    fun hasRecents(accounts: List<SavedMusicAccount>): Boolean =
-        providers(accounts).any { MusicPlatformCapabilities.supports(it, PlatformCapability.RecentPlays) }
-
     fun defaultRequest(accounts: List<SavedMusicAccount>): MusicRequestContext {
         val account = activeAccounts(accounts).firstOrNull()
         return if (account != null) MusicRequestContext(account.provider, account.id)

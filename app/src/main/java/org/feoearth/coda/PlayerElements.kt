@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package org.feoearth.coda
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.layout.Spacer
@@ -115,7 +116,10 @@ private fun DrawScope.drawElement(source: PlayerElementLayer, target: Rect, opac
 internal fun PlaybackGlyph(playing: Boolean, size: Dp, tint: Color, announce: Boolean = true) {
     val amount = animateFloatAsState(if (playing) 1f else 0f,
         if (LocalReducedMotion.current) snap() else CodaMotion.press, label = "Play pause")
-    val label = if (announce) Modifier.semantics { contentDescription = if (playing) "暂停" else "播放" } else Modifier
+    val label = if (announce) {
+        val description = stringResource(if (playing) R.string.media_pause else R.string.media_play)
+        Modifier.semantics { contentDescription = description }
+    } else Modifier
     Spacer(Modifier.size(size).then(label).drawWithCache {
             val path = Path()
             onDrawBehind {

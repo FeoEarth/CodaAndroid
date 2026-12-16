@@ -3,6 +3,7 @@
 // with enhanced Pad top identity bar using stacked multi-account avatars.
 package org.feoearth.coda
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -118,7 +119,7 @@ internal fun TabletNavigation(
                     contentPadding = PaddingValues(start = SidebarRowInset, end = SidebarRowInset, top = 4.dp, bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    sidebarHeader("music", "音乐", first = true)
+                    sidebarHeader("music", R.string.nav_music, first = true)
                     PhoneTab.entries.forEach { tab ->
                         val key = sidebarTabKey(tab)
                         item(key = key) {
@@ -131,12 +132,16 @@ internal fun TabletNavigation(
                         }
                     }
                     if (library.shortcuts.isNotEmpty()) {
-                        sidebarHeader("library", "我的")
+                        sidebarHeader("library", R.string.nav_mine)
                         library.shortcuts.forEach { page ->
                             val key = sidebarPageKey(page)
                             item(key = key) {
                                 val title = when (page) {
-                                    PhonePage.History, PhonePage.OnlineHistory -> "最近播放"
+                                    PhonePage.History, PhonePage.OnlineHistory -> stringResource(R.string.nav_recents)
+                                    PhonePage.LikedSongs -> stringResource(R.string.nav_liked)
+                                    PhonePage.Downloads -> stringResource(R.string.nav_my_downloads)
+                                    PhonePage.Collections -> stringResource(R.string.nav_all_saved)
+                                    PhonePage.Cloud -> stringResource(R.string.nav_cloud_title)
                                     else -> page.title
                                 }
                                 SidebarRow(
@@ -174,7 +179,7 @@ internal fun TabletNavigation(
 
 private fun LazyListScope.sidebarHeader(
     key: String,
-    title: String,
+    @androidx.annotation.StringRes title: Int,
     first: Boolean = false,
     trailing: @Composable () -> Unit = {},
 ) {
@@ -192,7 +197,7 @@ private fun LazyListScope.sidebarHeader(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                title,
+                stringResource(title),
                 Modifier.weight(1f).semantics { heading() },
                 fontSize = 20.sp,
                 lineHeight = 26.sp,
@@ -272,7 +277,7 @@ private fun LazyListScope.sidebarPlaylists(
                 icon = { Artwork(entry.displayTrack(), Modifier.size(24.dp), 6.dp, 64) },
             )
             CodaMenu(menu, "歌单操作", width = 208.dp) {
-                CodaMenuItem("播放", icon = PlayerIcons.Play) {
+                CodaMenuItem(stringResource(R.string.media_play), icon = PlayerIcons.Play) {
                     menu.dismiss()
                     model.playSidebarPlaylist(entry)
                 }
@@ -479,7 +484,7 @@ private fun PadIdentityBar(
                     Modifier
                         .fillMaxWidth()
                         .clip(SidebarRowShape)
-                        .clickable(role = Role.Button, onClickLabel = "打开聚合账号切换") { expanded = true }
+                        .clickable(role = Role.Button, onClickLabel = stringResource(R.string.nav_choose_account)) { expanded = true }
                         .padding(vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -572,7 +577,7 @@ private fun PadIdentityBar(
                     Modifier
                         .weight(1f)
                         .clip(SidebarRowShape)
-                        .clickable(role = Role.Button, onClickLabel = "打开聚合账号切换") { expanded = true }
+                        .clickable(role = Role.Button, onClickLabel = stringResource(R.string.nav_choose_account)) { expanded = true }
                         .padding(horizontal = 4.dp, vertical = 2.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
@@ -633,12 +638,12 @@ private fun PadIdentityBar(
             }
         }
 
-        CodaMenu(expanded, { expanded = false }, "账号与平台", alignment = Alignment.Start, width = 336.dp) {
+        CodaMenu(expanded, { expanded = false }, stringResource(R.string.nav_accounts), alignment = Alignment.Start, width = 336.dp) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("账号与平台", Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.nav_accounts), Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 PlatformReorderButton(editing)
             }
             AccountScrollColumn(360.dp, 8.dp) {
@@ -658,18 +663,18 @@ private fun PadIdentityBar(
             CodaMenuDivider()
             val target = accounts.directory.loginTarget(accounts.saved)
             if (target != null) {
-                CodaMenuItem("登录新账号", icon = PlayerIcons.AddAccount, enabled = !accounts.busy) {
+                CodaMenuItem(stringResource(R.string.nav_add_account), icon = PlayerIcons.AddAccount, enabled = !accounts.busy) {
                     expanded = false
                     addingProvider = target
                 }
             }
             if (RuntimeSafety.mode.extensions) {
-                CodaMenuItem("添加平台插件", icon = SettingsIcons.FileAdd) {
+                CodaMenuItem(stringResource(R.string.nav_add_plugin), icon = SettingsIcons.FileAdd) {
                     expanded = false
                     onSettings(SettingsPage.Plugins)
                 }
             }
-            CodaMenuItem("账号设置", icon = Icons.Outlined.Settings) {
+            CodaMenuItem(stringResource(R.string.nav_account_settings), icon = Icons.Outlined.Settings) {
                 expanded = false
                 onSettings(SettingsPage.Overview)
             }

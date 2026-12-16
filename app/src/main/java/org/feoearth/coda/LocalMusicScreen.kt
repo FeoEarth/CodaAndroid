@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package org.feoearth.coda
 
+import androidx.compose.ui.res.stringResource
 import androidx.core.net.toUri
 import android.os.Build
 import android.provider.DocumentsContract
@@ -132,16 +133,16 @@ internal fun LocalMusicScreen(
             }))
     if (visible) detail?.let { id -> LocalSongWindow(model, music, id) { detail = null } }
     Column(Modifier.widthIn(max = 800.dp).fillMaxSize()) {
-        if (group != null) BackLabel(shelf.label, ::leaveGroup)
-        else if (showBack) BackLabel("音乐库", back)
+        if (group != null) BackLabel(stringResource(shelf.label), ::leaveGroup)
+        else if (showBack) BackLabel(stringResource(R.string.nav_library), back)
         val searchField: @Composable () -> Unit = {
             SearchField(search, { page = 0; search = it.take(128) },
-                if (shelf == LocalShelf.Playlists && group == null) "搜索本地歌单" else "歌曲、歌手、专辑或文件名",
+                if (shelf == LocalShelf.Playlists && group == null) stringResource(R.string.nav_local_playlist_hint) else stringResource(R.string.nav_local_hint),
                 { focus.clearFocus() }, capsule = true)
         }
         if (!localRoot) Column(Modifier.padding(horizontal = 20.dp)) {
-            PageTitle(if (group == null) "本地音乐" else groupName, root = false) {
-                IconButton({ showSources = true }) { Icon(Icons.Default.Add, "导入与音乐来源") }
+            PageTitle(if (group == null) stringResource(R.string.nav_local_music) else groupName, root = false) {
+                IconButton({ showSources = true }) { Icon(Icons.Default.Add, stringResource(R.string.nav_import_sources)) }
             }
             searchField()
         }
@@ -149,7 +150,7 @@ internal fun LocalMusicScreen(
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             items(LocalShelf.entries) { option ->
                 val active = shelf == option
-                Text(option.label, Modifier.clip(CircleShape)
+                Text(stringResource(option.label), Modifier.clip(CircleShape)
                     .background(if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)
                     .selectable(active, role = Role.Tab) { page = 0; shelf = option; focus.clearFocus() }
                     .padding(horizontal = 15.dp, vertical = 12.dp), fontSize = 14.sp,
@@ -205,15 +206,15 @@ internal fun LocalMusicScreen(
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         val prompt = localRoot && search.isBlank() && shelf == LocalShelf.Songs
                         MutedText(when {
-                            search.isNotBlank() -> "没有找到匹配项"
+                            search.isNotBlank() -> stringResource(R.string.nav_no_results)
                             group != null && shelf == LocalShelf.Playlists -> "在歌曲菜单的「歌曲信息与歌单」中添加歌曲"
                             shelf == LocalShelf.Duplicates -> "没有发现可能重复的歌曲"
                             shelf == LocalShelf.Missing -> "没有失效的文件"
-                            prompt -> "选择音频文件或文件夹，开始收听。"
-                            else -> "暂无内容"
+                            prompt -> stringResource(R.string.nav_local_start)
+                            else -> stringResource(R.string.nav_empty)
                         })
                         if (prompt) CodaAction(onClick = { showSources = true }, prominent = true) {
-                            Text("导入音乐", fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.nav_local_import), fontWeight = FontWeight.SemiBold)
                         }
                         if (libraryHeader == null) TextButton({ showSources = true }) { Text("导入音乐或管理来源") }
                     }

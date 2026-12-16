@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package org.feoearth.coda
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -27,10 +28,10 @@ internal fun SettingsGear(
 ) {
     Box(modifier.size(48.dp).clip(CircleShape).combinedClickable(
         role = Role.Button,
-        onLongClickLabel = "打开日志与诊断",
+        onLongClickLabel = stringResource(R.string.nav_diagnostics),
         onLongClick = { open(SettingsPage.Diagnostics) },
         onClick = { open(SettingsPage.Overview) },
     ), contentAlignment = Alignment.Center) {
-        Icon(Icons.Outlined.Settings, "设置", icon, tint = tint)
+        Icon(Icons.Outlined.Settings, stringResource(R.string.nav_settings), icon, tint = tint)
     }
 }

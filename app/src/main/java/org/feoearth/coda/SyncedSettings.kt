@@ -2,7 +2,11 @@
 package org.feoearth.coda
 
 import android.content.Context
+import android.content.SharedPreferences
 import java.io.IOException
+
+internal val SharedPreferences.showLyricRomanization: Boolean
+    get() = getBoolean("lyrics-romanization", false)
 
 /** Coda 575e364 SyncedPreferences.swift. The record merger retains fields this device does not own. */
 internal class SyncedSettings(private val context: Context) {
@@ -16,7 +20,7 @@ internal class SyncedSettings(private val context: Context) {
             SPATIAL to settings.preferSpatialAudio,
             TRANSLATION to preferences.getBoolean("lyrics-translation", true),
             ANNOTATION to when {
-                preferences.getBoolean("lyrics-romanization", true) -> "romaji"
+                preferences.showLyricRomanization -> "romaji"
                 preferences.getBoolean(FURIGANA, false) -> "furigana"
                 else -> "off"
             },
@@ -69,7 +73,7 @@ internal class SyncedSettings(private val context: Context) {
         (fields[ANNOTATION] as? String)?.let { value ->
             // The Swift app also treats the retired furigana option as off on screen.
             // Remember its exact wire value until the user switches the annotation.
-            if ((value == "romaji") != preferences.getBoolean("lyrics-romanization", true)) {
+            if ((value == "romaji") != preferences.showLyricRomanization) {
                 edit.putBoolean("lyrics-romanization", value == "romaji")
                 changed = true
             }

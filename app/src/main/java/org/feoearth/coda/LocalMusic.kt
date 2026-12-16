@@ -116,9 +116,9 @@ internal data class LocalTags(
     }
 }
 
-internal enum class LocalShelf(val label: String) {
-    Songs("歌曲"), Albums("专辑"), Artists("歌手"), Genres("流派"), Folders("文件夹"),
-    Recent("最近添加"), Duplicates("可能重复"), Playlists("歌单"), Images("CUE 整轨"), Missing("无法访问"),
+internal enum class LocalShelf(@field:androidx.annotation.StringRes val label: Int) {
+    Songs(R.string.nav_songs), Albums(R.string.nav_albums), Artists(R.string.nav_artists), Genres(R.string.nav_genres), Folders(R.string.nav_folders),
+    Recent(R.string.nav_recently_added), Duplicates(R.string.nav_duplicates), Playlists(R.string.nav_playlists), Images(R.string.nav_cue), Missing(R.string.nav_missing),
 }
 
 internal data class LocalQuery(

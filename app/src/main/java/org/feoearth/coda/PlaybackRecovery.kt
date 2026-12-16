@@ -14,8 +14,16 @@ internal data class StreamRecovery(
     val playbackPreference: PlaybackPreference? = null,
     /** Bounded automatic retries consumed by temporary lookup failures (timeout, network, rate limit...). */
     val transientRetries: Int = 0,
+    // PlaybackOrigin includes the per-attempt request context. A replacement
+    // gets a new context but must not get a new HTTP recovery budget.
+    val pluginAddressRetried: Boolean = false,
 ) {
     fun playbackPreferenceOr(fallback: PlaybackPreference): PlaybackPreference = playbackPreference ?: fallback
+
+    fun afterPluginHttpFailure(stream: ResolvedPlayback, status: Int): RecoveryAction? {
+        if (pluginAddressRetried || status !in setOf(403, 404, 408, 410, 416, 500, 502, 503, 504)) return null
+        return copy(pluginAddressRetried = true).afterFailure(stream, refresh = true)
+    }
 
     fun afterFailure(stream: ResolvedPlayback, refresh: Boolean): RecoveryAction? {
         val origin = stream.origin

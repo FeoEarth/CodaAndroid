@@ -52,7 +52,6 @@ internal class MusicAccounts(
     val searchProviders: List<MusicProvider> get() = directory.searchProviders
     val hasLibrary: Boolean get() = directory.hasLibrary(liveAccounts)
     val hasCloud: Boolean get() = directory.hasCloud(liveAccounts)
-    val hasRecents: Boolean get() = directory.hasRecents(liveAccounts)
     val defaultRequest get() = directory.defaultRequest(liveAccounts)
     val baseProvider: MusicProvider get() = defaultRequest.provider
 

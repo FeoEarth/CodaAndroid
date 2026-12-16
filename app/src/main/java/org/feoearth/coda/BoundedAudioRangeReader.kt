@@ -22,6 +22,7 @@ internal class BoundedAudioRangeReader(
         val endExclusive = start + bytes.size
     }
 
+    private val extraPrefixBytes = (prefix.size - 4096L).coerceAtLeast(0L)
     private val windows = ArrayList<Window>(1 + MAX_RANGE_REQUESTS).apply {
         add(Window(0, prefix))
     }
@@ -54,7 +55,7 @@ internal class BoundedAudioRangeReader(
     }
 
     private fun fillGap(index: Int, position: Long, size: Int, nextStart: Long): Boolean {
-        val remaining = MAX_RANGE_BYTES - fetchedBytes
+        val remaining = MAX_RANGE_BYTES - extraPrefixBytes - fetchedBytes
         if (rangeRequests >= MAX_RANGE_REQUESTS || System.nanoTime() > deadlineNs || remaining <= 0) {
             budgetExhausted = true
             return false

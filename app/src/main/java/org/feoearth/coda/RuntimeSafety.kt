@@ -19,7 +19,7 @@ internal enum class RuntimeMode(val title: String) {
     val extensions get() = this != Full
     val paused: List<String> get() = buildList {
         if (simpleGraphics) addAll(listOf("Liquid Glass", "Backdrop", "Haze", "动态封面", "播放器动态背景", "复杂转场", "高级歌词特效"))
-        if (!extensions) addAll(listOf("AutoMix", "响度均衡", "平台插件", "第三方音源脚本", "预加载", "启动时预连播放服务", "自动扫描", "后台下载", "账号定时刷新", "自动检查更新", "蓝牙歌词", "播放记录上报"))
+        if (!extensions) addAll(listOf("AutoMix", "响度均衡", "平台插件", "第三方音源脚本", "预加载", "启动时预连播放服务", "自动扫描", "后台下载", "账号定时刷新", "蓝牙歌词", "播放记录上报"))
     }
 }
 

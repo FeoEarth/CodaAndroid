@@ -22,26 +22,30 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(application = CodaApplication::class, sdk = [35], qualifiers = "w320dp-h720dp-port-mdpi")
+@Config(application = CodaApplication::class, sdk = [35], qualifiers = "zh-rCN-w320dp-h720dp-port-mdpi")
 class PhoneMiniPlayerTest : CodaSettingsComposeFixture() {
     @Test fun emptyRestoreAndClearDoNotMovePhoneTabs() = exercise(false)
 
     @Test
-    @Config(qualifiers = "w900dp-h720dp-land-mdpi")
+    @Config(qualifiers = "zh-rCN-w900dp-h720dp-land-mdpi")
     fun landscapeKeepsItsCenterSlotWhileIdle() = exercise(true)
 
     private fun exercise(landscape: Boolean) {
         lateinit var motion: PlayerSharedMotion
         lateinit var current: MutableState<Track?>
+        lateinit var fm: MutableState<Boolean>
         lateinit var shared: PlayerSharedLayout
         var opens = 0
         render(landscape, content = {
             val host = LocalActivity.current as ComponentActivity
             val model = remember(host) {
-                val instance = ViewModelProvider(host)[CodaModel::class.java]
+                val instance = ViewModelProvider(host, ViewModelProvider.AndroidViewModelFactory(host.application))[CodaModel::class.java]
                 val field = instance.javaClass.getDeclaredField("current\$delegate").apply { isAccessible = true }
                 @Suppress("UNCHECKED_CAST")
                 current = field.get(instance) as MutableState<Track?>
+                val fmField = instance.javaClass.getDeclaredField("personalFmPlaying\$delegate").apply { isAccessible = true }
+                @Suppress("UNCHECKED_CAST")
+                fm = fmField.get(instance) as MutableState<Boolean>
                 instance
             }
             val scope = rememberCoroutineScope()
@@ -80,6 +84,15 @@ class PhoneMiniPlayerTest : CodaSettingsComposeFixture() {
             assertEquals(before, motion.dock)
             assertEquals(0, disabled())
             assertFalse(motion.showPlayer)
+            fun previousDisabled() = nodes().any {
+                it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("上一首") == true &&
+                    SemanticsProperties.Disabled in it.config
+            }
+            fm.value = true
+            awaitLabel("已恢复") { previousDisabled() }
+            assertEquals(1, disabled())
+            fm.value = false
+            awaitLabel("已恢复") { disabled() == 0 }
             requireNotNull(expandAction()).press()
             assertEquals(1, opens)
             current.value = null

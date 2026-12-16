@@ -97,7 +97,7 @@ class PlayerTransitionRenderTest : CodaSettingsComposeFixture() {
         render(false, content = {
             val host = LocalActivity.current as ComponentActivity
             val model = remember(host) {
-                val model = ViewModelProvider(host)[CodaModel::class.java]
+                val model = ViewModelProvider(host, ViewModelProvider.AndroidViewModelFactory(host.application))[CodaModel::class.java]
                 val file = artwork()
                 val track = Track("local:benchmark", "Song", "Artist", artwork = file.toURI().toString(), duration = 202000)
                 // Bind the real player UI without a network request, media session or persisted queue.

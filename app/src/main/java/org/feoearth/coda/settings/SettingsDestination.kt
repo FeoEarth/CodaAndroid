@@ -90,7 +90,7 @@ internal fun SettingsDestination(
         SettingsPage.Diagnostics -> DiagnosticsSettings(modifier, inset, bottom, navigate)
         SettingsPage.LiveLogs, SettingsPage.HistoryLogs, SettingsPage.Errors,
         SettingsPage.Traces, SettingsPage.Performance -> LogViewer(page, modifier, inset, bottom)
-        SettingsPage.About -> Form { AboutSettings(model) { navigate(SettingsPage.Licenses) } }
+        SettingsPage.About -> Form { AboutSettings { navigate(SettingsPage.Licenses) } }
         SettingsPage.Licenses -> Form { SettingsLicenses() }
     }
 }

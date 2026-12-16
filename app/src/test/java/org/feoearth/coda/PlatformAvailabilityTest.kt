@@ -18,12 +18,12 @@ class PlatformAvailabilityTest {
         val empty = PlatformDirectory(order = emptyList())
         assertTrue(empty.localLibraryOnly)
         val missing = platformNotice(PlatformArea.Library, emptyList(), empty, false)
-        assertEquals("添加平台插件", missing.action)
+        assertEquals(R.string.nav_add_plugin, missing.action)
         val disabled = platformNotice(PlatformArea.Library, listOf(platform.copy(enabled = false)), empty, false)
-        assertEquals("管理插件", disabled.action)
+        assertEquals(R.string.nav_manage_plugins, disabled.action)
         val paused = PlatformDirectory(listOf(provider)).setEnabled(provider, false)
         assertTrue(paused.localLibraryOnly)
-        assertEquals("账号与平台", platformNotice(PlatformArea.Library, listOf(platform), paused, false).action)
+        assertEquals(R.string.nav_accounts, platformNotice(PlatformArea.Library, listOf(platform), paused, false).action)
         assertFalse(paused.setEnabled(provider, true).localLibraryOnly)
     }
 
@@ -34,7 +34,7 @@ class PlatformAvailabilityTest {
             directory.browsingProviders(emptyList()).isNotEmpty())
         assertFalse(available.localLibraryOnly)
         assertFalse(guest.localLibraryOnly)
-        assertEquals("尚未登录", notice(available).title)
-        assertEquals("正在使用游客模式", notice(guest).title)
+        assertEquals(R.string.nav_signed_out, notice(available).title)
+        assertEquals(R.string.nav_guest, notice(guest).title)
     }
 }

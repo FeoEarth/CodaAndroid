@@ -460,7 +460,7 @@ internal object OfficialAudioProbe {
         .header("Range", "bytes=0-4095").header("Referer", referer).build())
 
     private fun probe(call: Call, bitrate: Int? = null, duration: Long = 0, requireDuration: Boolean = false,
-        followUpClient: OkHttpClient = client): Response {
+        followUpClient: OkHttpClient = client, ranges: PluginByteRanges? = null): Response {
         val start = System.nanoTime()
         val parsed = try {
             call.execute().use { answer ->
@@ -483,15 +483,16 @@ internal object OfficialAudioProbe {
                 }
                 if (!answer.isSuccessful) return@use Response(Result.Unknown, failure = "音频请求失败 HTTP ${answer.code}", detail = detail)
                 val header = answer.body?.byteStream()?.let { stream ->
-                    val buffer = ByteArray(4096)
+                    val buffer = ByteArray(ranges?.initialBytes ?: 4096)
                     var read = 0
                     while (read < buffer.size) {
                         val count = stream.read(buffer, read, buffer.size - read)
                         if (count < 0) break
                         read += count
                     }
-                    buffer.copyOf(read)
+                    if (read == buffer.size) buffer else buffer.copyOf(read)
                 } ?: return@use Response(Result.Unknown, failure = "音频服务器没有返回数据", detail = detail)
+                ranges?.seed(header)
                 val headerReading = AudioHeader.duration(header, length)
                 val needsContainer = requireDuration && headerReading.evidence != AudioHeader.DurationEvidence.Actual ||
                     headerReading.milliseconds == null && (header.startsWithAscii("ftyp", 4) ||
@@ -547,9 +548,10 @@ internal object OfficialAudioProbe {
 
     fun remote(
         url: URI, referer: String?, duration: Long, bitrate: Int? = null,
-        importedClient: OkHttpClient? = null, declared: AudioQuality? = null,
+        importedClient: OkHttpClient? = null, declared: AudioQuality? = null, ranges: PluginByteRanges? = null,
     ): OfficialAudio? {
-        val request = Request.Builder().url(url.toASCIIString()).header("Range", "bytes=0-4095").apply {
+        val end = (ranges?.initialBytes ?: 4096) - 1
+        val request = Request.Builder().url(url.toASCIIString()).header("Range", "bytes=0-$end").apply {
             referer?.let { header("Referer", it) }
         }.build()
         val http = importedClient ?: client
@@ -557,7 +559,7 @@ internal object OfficialAudioProbe {
         val call = http.newCall(request)
         val untrackCancellation = LxRequestCancellation.track { call.cancel() }
         val response = try {
-            probe(call, bitrate, duration, requireDuration = importedClient != null, followUpClient = http)
+            probe(call, bitrate, duration, requireDuration = importedClient != null, followUpClient = http, ranges = ranges)
         } finally {
             untrackCancellation()
         }

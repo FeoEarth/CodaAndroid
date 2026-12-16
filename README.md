@@ -2,7 +2,7 @@
 
 [Coda](https://github.com/Wow-CaiCai/Coda) 的非官方 Android 移植版。你可以直接播放本地音乐，也可以通过插件接入在线音乐平台，在同一个音乐库中管理歌曲、歌单和播放队列。
 
-**Android 8.0+** · **Beta** · Kotlin / Jetpack Compose / Media3 · [AGPL-3.0](LICENSE)
+**Android 8.0+** · **源码版本 0.1.7** · Kotlin / Jetpack Compose / Media3 · [AGPL-3.0](LICENSE)
 
 [下载 APK](https://github.com/FeoEarth/CodaAndroid/releases/latest) · [更新记录](https://github.com/FeoEarth/CodaAndroid/releases) · [问题反馈](https://github.com/FeoEarth/CodaAndroid/issues) · [隐私说明](PRIVACY.md)
 
@@ -16,7 +16,7 @@
 - 推荐系统版本：Android 13.0（API 33）及以上
 - 支持架构：arm64-v8a、armeabi-v7a、x86、x86_64
 
-目前仍处于 Beta 阶段。上述功能以 main 分支为准，已发布版本请参阅对应的更新记录。各音乐平台的功能、音质及下载能力取决于平台、账号权限和实际服务状态。
+功能说明以 main 分支为准，已发布版本请参阅对应的更新记录。各音乐平台的功能、音质及下载能力取决于平台、账号权限和实际服务状态。
 
 旧版 Android 使用兼容的玻璃效果。Liquid Glass 和动态背景均可在设置中调整或关闭。AutoMix 和 Android Auto 仍为实验性功能，部分场景尚待真机验证。蓝牙歌词默认关闭，实际显示效果取决于接收设备。
 
@@ -37,6 +37,8 @@
 | 场景 | 可以做什么 |
 | --- | --- |
 | [整理曲库](LOCAL_MUSIC.md) | 识别 CUE 分轨，导入导出 M3U/M3U8 歌单，编辑标签和封面，管理离线下载与缓存。 |
+| 最近播放 | 本机保留最近播放的 500 首不同歌曲，也可以切换到支持播放记录的已登录平台。 |
+| 音乐云盘 | 合并搜索已登录平台的云盘，按平台分组播放。上传和删除取决于插件提供的能力。 |
 | [选择音源](docs/plugin-android.md) | 跨平台匹配同一录音，比较可用音质，为 Wi-Fi 和移动网络分别设置播放音质。 |
 | [查看歌词](docs/lyrics-fusion.md) | 显示逐字歌词、对唱、和声、翻译和罗马音，切换歌词来源或调整时间轴。 |
 | [连续播放](AUTOMIX.md) | 用 BeatNet 智能对拍或固定交叉淡化衔接歌曲，也可单独开启响度均衡。 |

@@ -2,6 +2,7 @@
 // Coda 0.1.7 PlaylistHeader, PlaylistTrackSort and MusicLibrarySort.
 package org.feoearth.coda
 
+import androidx.compose.ui.res.stringResource
 import android.icu.text.Collator
 import android.icu.text.RuleBasedCollator
 import androidx.compose.foundation.background
@@ -25,13 +26,15 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-internal enum class SongOrder(val title: String) {
-    Original("默认顺序"), Reverse("倒序"), Title("歌曲名"), Album("专辑名"), Artist("歌手名"),
-    Newest("添加时间（由新到旧）"), Oldest("添加时间（由旧到新）");
+internal enum class SongOrder(@field:androidx.annotation.StringRes val titleRes: Int) {
+    Original(R.string.nav_sort_original), Reverse(R.string.nav_sort_reverse), Title(R.string.nav_sort_title), Album(R.string.nav_sort_album), Artist(R.string.nav_sort_artist),
+    Newest(R.string.nav_sort_newest), Oldest(R.string.nav_sort_oldest);
 
     val needsTime get() = this == Newest || this == Oldest
 
-    fun sort(input: List<Track>, addedTimes: List<Long> = emptyList()): List<Track> {
+    fun sort(input: List<Track>, addedTimes: List<Long> = emptyList()) = sortByTrack(input, addedTimes) { it }
+
+    fun <T> sortByTrack(input: List<T>, addedTimes: List<Long> = emptyList(), track: (T) -> Track): List<T> {
         val field: (Track) -> String = when (this) {
             Original -> return input
             Reverse -> return input.asReversed()
@@ -50,16 +53,17 @@ internal enum class SongOrder(val title: String) {
             if (this is RuleBasedCollator) numericCollation = true
         }
         // Stable sort: equal titles keep their provider order, including duplicates.
-        return input.sortedWith { a, b -> collator.compare(field(a), field(b)) }
+        return input.sortedWith { a, b -> collator.compare(field(track(a)), field(track(b))) }
     }
 }
 
 internal fun filterSongs(input: List<Track>, filter: String): List<Track> {
     val query = filter.trim()
-    return if (query.isEmpty()) input else input.filter {
-        it.title.contains(query, true) || it.artist.contains(query, true) || it.album.contains(query, true)
-    }
+    return if (query.isEmpty()) input else input.filter { it.matchesSong(query) }
 }
+
+internal fun Track.matchesSong(query: String) =
+    title.contains(query, true) || artist.contains(query, true) || album.contains(query, true)
 
 @Composable
 internal fun SongMoreMenu(
@@ -69,25 +73,25 @@ internal fun SongMoreMenu(
 ) {
     var sorting by remember(menu.expanded) { mutableStateOf(false) }
     var switching by remember(menu.expanded, platforms != null) { mutableStateOf(false) }
-    val title = if (switching) "切换平台" else if (sorting) "排序方式" else "更多操作"
+    val title = if (switching) stringResource(R.string.nav_switch) else if (sorting) stringResource(R.string.nav_sort) else stringResource(R.string.nav_more_actions)
     CodaMenu(menu, title, anchorVisible = LocalPhoneTabVisible.current,
         width = 224.dp, contentKey = title) {
         if (switching) {
-            CodaMenuItem("返回更多操作") { switching = false }
+            CodaMenuItem(stringResource(R.string.nav_sorting_back)) { switching = false }
             CodaMenuDivider()
             platforms?.invoke()
         } else if (sorting) {
-            CodaMenuItem("返回更多操作") { sorting = false }
+            CodaMenuItem(stringResource(R.string.nav_sorting_back)) { sorting = false }
             CodaMenuDivider()
             SongOrder.entries.filter { hasTimes || !it.needsTime }.forEach { option ->
-                CodaMenuItem(option.title, selected = option == order) {
+                CodaMenuItem(stringResource(option.titleRes), selected = option == order) {
                     menu.dismiss()
                     change(option)
                 }
             }
         } else {
-            if (order != null) CodaMenuItem("排序方式", subtitle = order.title) { sorting = true }
-            if (platforms != null) CodaMenuItem("切换平台") { switching = true }
+            if (order != null) CodaMenuItem(stringResource(R.string.nav_sort), subtitle = stringResource(order.titleRes)) { sorting = true }
+            if (platforms != null) CodaMenuItem(stringResource(R.string.nav_switch)) { switching = true }
             content()
         }
     }
@@ -166,12 +170,13 @@ internal class SongListView(
 
 @Composable
 internal fun SongCollectionPanel(
-    model: CodaModel, tracks: List<Track>, cover: Track, metadata: String, placeholder: String,
+    model: CodaModel, tracks: List<Track>, cover: Track?, metadata: String, placeholder: String,
     bottom: Dp, loading: Boolean, failed: Boolean, retry: () -> Unit,
-    avatar: String? = null, showAvatar: Boolean = false, empty: String = "暂无歌曲",
+    avatar: String? = null, showAvatar: Boolean = false, empty: String = stringResource(R.string.nav_no_tracks),
     coverFlowTracks: MutableState<List<Track>?>? = null,
     addedTimes: List<Long> = emptyList(), source: Long = 0, ranks: Map<String, ChartRank> = emptyMap(),
     remove: ((Track) -> Unit)? = null, removeLabel: String = "从歌单移除",
+    showProvider: Boolean = false, emptyContent: (@Composable () -> Unit)? = null,
     filters: @Composable () -> Unit = {}, footer: LazyListScope.() -> Unit = {},
     actions: @Composable (displayed: List<Track>, order: SongOrder, change: (SongOrder) -> Unit) -> Unit,
 ) {
@@ -191,7 +196,13 @@ internal fun SongCollectionPanel(
                     SearchField(list.query, list.search, placeholder, list.finish, Modifier.padding(horizontal = inset).padding(top = 8.dp),
                         capsule = true, enabled = !pending, cancellable = true)
                     filters()
-                    if (pending) CollectionSkeleton(width)
+                    if (cover == null) {
+                        if (tracks.isNotEmpty()) Column(Modifier.padding(horizontal = inset, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            MutedText(metadata)
+                            actions(visible, list.order, list.sort)
+                        }
+                    } else if (pending) CollectionSkeleton(width)
                     else {
                         CoverDetailHero(cover, metadata, width, false, circularArtwork = false, showsAvatar = showAvatar,
                             avatar = avatar) {
@@ -203,7 +214,7 @@ internal fun SongCollectionPanel(
             if (pending) items(6, contentType = { "placeholder" }) { SongRowSkeleton() }
             else {
                 if (filtering) item(key = "match count") {
-                    Text(if (list.updating) "正在搜索…" else "找到 ${visible.size} 首匹配歌曲",
+                    Text(if (list.updating) stringResource(R.string.nav_searching) else stringResource(R.string.nav_matches, visible.size),
                         Modifier.padding(horizontal = inset, vertical = 6.dp).semantics {
                             liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite
                         }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -212,13 +223,14 @@ internal fun SongCollectionPanel(
                     Box(Modifier.fillMaxWidth().heightIn(min = if (visible.isEmpty()) 180.dp else 56.dp),
                         contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            FeedStatus(loading, failed, if (filtering) "没有匹配的歌曲" else empty, retry)
-                            if (filtering && !failed) TextButton(onClick = { list.search(""); list.finish() }) { Text("清空搜索") }
+                            if (!filtering && !failed && emptyContent != null) emptyContent()
+                            else FeedStatus(loading, failed, if (filtering) stringResource(R.string.nav_no_songs) else empty, retry)
+                            if (filtering && !failed) TextButton(onClick = { list.search(""); list.finish() }) { Text(stringResource(R.string.nav_clear_search)) }
                         }
                     }
                 }
                 if (visible.isNotEmpty()) catalogTrackList(visible, model, width, false, remove = remove, ranks = ranks,
-                    source = source, removeLabel = removeLabel)
+                    source = source, removeLabel = removeLabel, showProvider = showProvider)
                 if (!filtering && !list.updating) footer()
             }
         }
@@ -232,7 +244,8 @@ private fun SkeletonBlock(modifier: Modifier) {
 
 @Composable
 private fun CollectionSkeleton(width: Dp) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 20.dp).semantics { contentDescription = "正在加载歌曲" },
+    val loading = stringResource(R.string.nav_loading)
+    Column(Modifier.fillMaxWidth().padding(vertical = 20.dp).semantics { contentDescription = loading },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SkeletonBlock(Modifier.size(minOf(width * .68f, 300.dp)))
         SkeletonBlock(Modifier.width(200.dp).height(26.dp))

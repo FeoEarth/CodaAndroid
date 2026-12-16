@@ -119,8 +119,14 @@ internal data class PhoneNavigation(
     fun withoutPlatform(provider: MusicProvider): PhoneNavigation {
         fun prune(route: PhoneDestination): PhoneDestination {
             var remaining = route
-            var guard = 0
-            while (remaining.boundTo(provider) && guard++ < 24) remaining = remaining.parent()
+            while (remaining.boundTo(provider)) {
+                if (remaining.page == PhonePage.OnlineHistory && remaining.platform == provider && remaining.collection == null) {
+                    return remaining.copy(page = PhonePage.History, platform = null)
+                }
+                val parent = remaining.parent()
+                if (parent == remaining) return PhoneDestination(route.tab)
+                remaining = parent
+            }
             return remaining
         }
         return copy(destinations = destinations.mapValues { (_, route) -> prune(route) }.filterValues { it.depth > 0 })

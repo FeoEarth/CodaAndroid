@@ -71,8 +71,8 @@ internal fun ExploreRoot(
         LazyColumn(Modifier.imePadding(), state = scroll, contentPadding = PaddingValues(bottom = bottom + 16.dp)) {
             item(key = "search") {
                 Column(Modifier.padding(horizontal = inset)) {
-                    if (!wide) PageTitle(if (keyword.isEmpty()) "探索" else "搜索：$keyword")
-                    if (showSearch) SearchField(query, onQuery, "搜索歌曲、歌手、专辑、歌单", { onSubmit(query) },
+                    if (!wide) PageTitle(if (keyword.isEmpty()) PhoneTab.Explore.title else stringResource(R.string.nav_search_for, keyword))
+                    if (showSearch) SearchField(query, onQuery, stringResource(R.string.nav_search_hint), { onSubmit(query) },
                         Modifier.padding(top = if (wide) 8.dp else 0.dp).focusRequester(searchRequester), height = if (wide) 48.dp else 40.dp)
                 }
                 LaunchedEffect(focusRequested) {
@@ -104,7 +104,7 @@ internal fun ExploreRoot(
                         val settings = LocalPluginAction.current
                         TextButton(onClick = { settings?.invoke(null, SettingsPage.Overview) ?: addPlugin() },
                             modifier = Modifier.padding(horizontal = inset)) {
-                            Text("登录后查看更多内容", maxLines = 1)
+                            Text(stringResource(R.string.nav_sign_explore), maxLines = 1)
                         }
                     }
                 }
@@ -160,9 +160,9 @@ private fun ExploreChartsShelf(
     open: (CatalogEntry) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth().padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        CatalogSectionHeader("排行榜", Modifier.padding(start = inset), onOpenAll)
+        CatalogSectionHeader(stringResource(R.string.nav_charts), Modifier.padding(start = inset), onOpenAll)
         if (charts.isEmpty()) {
-            FeedStatus(loading, error, "暂无排行榜", onRetry)
+            FeedStatus(loading, error, stringResource(R.string.nav_no_charts), onRetry)
         } else {
             LazyRow(contentPadding = PaddingValues(horizontal = inset), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 val chartKeys = stableLazyKeys(charts.take(20).map(CatalogEntry::searchKey))
@@ -322,7 +322,7 @@ private fun AggregateExploreShelf(
         if (state.entries.isEmpty() && state.error) {
             FeedStatus(false, true, "", retry)
         } else if (state.entries.isEmpty() && !state.loading) {
-            Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) { MutedText("暂无歌单") }
+            Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) { MutedText(stringResource(R.string.nav_no_playlists)) }
         } else {
             LazyRow(contentPadding = PaddingValues(horizontal = inset), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 val columns = if (state.entries.isEmpty()) 2 else (state.entries.size + 1) / 2
@@ -437,7 +437,7 @@ private fun AggregateExploreFooter(state: AggregateExploreCategoryState, load: (
     if (state.entries.isEmpty() && state.awaitingLogin.isNotEmpty() && !state.loading && !state.error) {
         MutedText("登录后查看歌单")
     } else if (state.loading || state.error || state.entries.isEmpty()) {
-        FeedStatus(state.loading, state.error, if (state.entries.isEmpty()) "暂无歌单" else "", load)
+        FeedStatus(state.loading, state.error, if (state.entries.isEmpty()) stringResource(R.string.nav_no_playlists) else "", load)
     } else if (state.hasMore) {
         if (LocalPhoneTabVisible.current) LaunchedEffect(state.entries.size) { load() }
         Spacer(Modifier.height(1.dp))
@@ -447,9 +447,9 @@ private fun AggregateExploreFooter(state: AggregateExploreCategoryState, load: (
 @Composable
 private fun ExplorePageFooter(state: CatalogPageState, load: () -> Unit) {
     if (state.awaitingLogin) {
-        MutedText("登录后查看更多内容")
+        MutedText(stringResource(R.string.nav_sign_explore))
     } else if (state.loading || state.error || state.entries.isEmpty()) {
-        FeedStatus(state.loading, state.error, if (state.entries.isEmpty()) "暂无歌单" else "", load)
+        FeedStatus(state.loading, state.error, if (state.entries.isEmpty()) stringResource(R.string.nav_no_playlists) else "", load)
     } else if (state.next != null) {
         if (LocalPhoneTabVisible.current) LaunchedEffect(state.next) { load() }
         Spacer(Modifier.height(1.dp))

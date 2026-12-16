@@ -35,6 +35,7 @@ internal fun SQLiteDatabase.value(sql: String, vararg args: String): String? = f
  * persistent: provider cursors needn't stay open in a DB transaction or be copied into the heap. */
 internal class LocalMusicIndex(context: Context, name: String = "local-music.db") :
     SQLiteOpenHelper(context.applicationContext, name, null, 1) {
+    internal val resources = context.applicationContext.resources
     private val prefs = context.getSharedPreferences("coda", Context.MODE_PRIVATE)
     private val authority = context.packageName + ".localart"
     @Volatile private var migrated = false

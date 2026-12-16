@@ -107,6 +107,26 @@ class PluginAuthorityTest {
         assertNull(results.get("song"))
     }
 
+    @Test fun statusRejectionRetiresOnlyTheFailedAnswerAndItsProof() {
+        val results = PluginAudioResults()
+        val audio = OfficialAudio(java.net.URI("https://example.test/audio"), AudioQuality.Higher,
+            verification = AudioVerification.Verified)
+        val answer = JSONObject().put("url", audio.url.toString()).put("boundedRanges", true)
+        results.put("a", answer)
+        results.put("b", answer)
+        val late = results.rejection("a", answer)
+        results.recordInspection("a", "first", audio)
+        late()
+        assertTrue(results.refreshRanges("a"))
+        assertNull(results.get("a"))
+        assertNull(results.inspected("a", "first"))
+        assertNotNull(results.get("b"))
+        results.put("a", answer)
+        late()
+        assertFalse(results.refreshRanges("a"))
+        assertNotNull(results.get("a"))
+    }
+
     @Test fun mediaEvidenceCannotOutliveItsAnswerOrBeAppliedToAnotherAddress() {
         var time = 1L
         val results = PluginAudioResults { time }

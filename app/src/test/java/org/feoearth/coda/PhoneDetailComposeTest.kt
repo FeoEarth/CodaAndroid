@@ -9,6 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
@@ -24,9 +25,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.Shadows.shadowOf
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
-@Config(application = CodaApplication::class, sdk = [35], qualifiers = "w320dp-h720dp-port-mdpi")
+@Config(application = CodaApplication::class, sdk = [35], qualifiers = "zh-rCN-w320dp-h720dp-port-mdpi")
 class PhoneDetailComposeTest : CodaSettingsComposeFixture() {
     @Composable private fun model(): CodaModel {
         val host = LocalActivity.current as ComponentActivity
@@ -62,6 +66,104 @@ class PhoneDetailComposeTest : CodaSettingsComposeFixture() {
             awaitLabel("取消").press()
             awaitLabel("第一首")
             assertFalse(nodes().any { node -> node.labels.any { "首匹配歌曲" in it } })
+        }
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun chineseRootTitlesShareAnOrigin() = verifyNavigation("推荐", "探索", "音乐库", "未在播放", "上一首")
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "en-rUS-w320dp-h720dp-port-mdpi")
+    fun englishNavigationIncludesAccessibleControls() =
+        verifyNavigation("Home", "Explore", "Library", "Not Playing", "Previous Track")
+
+    private fun verifyNavigation(home: String, explore: String, library: String, idle: String, previous: String) {
+        render(false, content = { CodaScreen(model(), null, {}) }) {
+            awaitLabel(idle)
+            fun heading(label: String) = nodes().firstOrNull {
+                label in it.labels && SemanticsProperties.Heading in it.config
+            }
+            fun origin(label: String): androidx.compose.ui.geometry.Offset {
+                awaitLabel(label) { heading(label) != null }
+                // The heading can already have semantics while its tab is still sliding in.
+                shadowOf(android.os.Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS)
+                awaitLabel(label) { heading(label) != null }
+                return requireNotNull(heading(label)).boundsInRoot.topLeft
+            }
+            assertTrue(nodes().any { previous in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() })
+            val start = origin(home)
+            assertEquals(androidx.compose.ui.geometry.Offset(20f, 32f), start)
+            awaitLabel(explore).press()
+            assertEquals(start, origin(explore))
+            awaitLabel(library).press()
+            assertEquals(start, origin(library))
+            // A wrapped Downloads label would increase the height of the 48 dp shortcut.
+            assertEquals(48f, awaitLabel(context.getString(R.string.nav_downloads)).boundsInRoot.height, 1f)
+            awaitLabel(context.getString(R.string.nav_recents)).press()
+            awaitLabel(context.getString(R.string.nav_recent_search))
+            val prompt = context.getString(R.string.nav_recent_empty)
+            awaitLabel(prompt)
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS)
+            val empty = awaitLabel(prompt).boundsInRoot
+            assertTrue(empty.width > 0 && empty.height > 0)
+            assertTrue(empty.bottom < awaitLabel(idle).boundsInRoot.top)
+        }
+    }
+
+    private fun cloud(source: String, name: String): ScriptCloudState {
+        val state = ScriptCloudState(MusicProvider.of(source), 1)
+        val page = ScriptCloudPage(listOf(
+            ScriptCloudItem(1, name, Track("$source:1", name, "Artist", sourceId = source)),
+            ScriptCloudItem(2, "$source.flac", null),
+        ), null, null)
+        val field = state.javaClass.getDeclaredField("page\$delegate").apply { isAccessible = true }
+        @Suppress("UNCHECKED_CAST")
+        (field.get(state) as MutableState<ScriptCloudPage?>).value = page
+        return state
+    }
+
+    @Test fun cancelledCloudDeletionCannotReachThePlugin() {
+        val source = cloud("alpha", "First")
+        val item = requireNotNull(source.page).files.first()
+        source.requestDelete(1, item)
+        assertNull(source.deleting)
+        source.requestDelete(0, item)
+        assertSame(item, source.deleting)
+        source.cancelDelete()
+        runBlocking { source.confirmDelete(item) }
+        // The synthetic provider has no write capability. Any attempted delete would fail.
+        assertFalse(source.failed)
+        assertFalse(source.busy)
+        source.requestDelete(0, item)
+        runBlocking { source.reload() }
+        assertNull(source.deleting)
+        assertTrue(source.failed)
+    }
+
+    @Test fun cloudSearchKeepsFileRowsOutOfThePlayableCount() {
+        var sources by mutableStateOf(listOf(cloud("alpha", "First"), cloud("beta", "Second")))
+        render(false, content = {
+            CodaMenuHost(Modifier.fillMaxSize()) { CloudFiles(sources.associateBy { it.provider }, model(), 0.dp) }
+        }) {
+            fun search(query: String) {
+                val setText = nodes().firstNotNullOf { it.config.getOrNull(SemanticsActions.SetText)?.action }
+                assertTrue(setText(AnnotatedString(query)))
+            }
+            awaitLabel("2 首歌曲")
+            fun titles() = nodes().sortedBy { it.boundsInRoot.top }
+                .flatMap { it.labels }.filter { it == "First" || it == "Second" }
+            awaitLabel("Second") { titles() == listOf("First", "Second") }
+            sources = sources.reversed()
+            awaitLabel("First") { titles() == listOf("Second", "First") }
+            search("second")
+            awaitLabel("1 首歌曲")
+            awaitLabel("Second")
+            assertFalse(nodes().any { "First" in it.labels })
+            search("alpha.flac")
+            awaitLabel("0 首歌曲")
+            awaitLabel("alpha.flac · 未匹配")
+            awaitLabel("取消").press()
+            awaitLabel("2 首歌曲")
         }
     }
 

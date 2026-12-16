@@ -2,7 +2,11 @@
 // Adapted from Coda 0.1.5 LibraryView.swift, AggregateLibrarySections.swift, and CollectionsView.swift.
 package org.feoearth.coda
 
-import androidx.compose.animation.Crossfade
+import androidx.compose.ui.res.stringResource
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -129,14 +133,8 @@ private fun PlatformLibraryProfile(
         }
     }
 
-    Column(Modifier.fillMaxSize()) {
-        if (!wide) Box(Modifier.fillMaxWidth().height(44.dp), contentAlignment = Alignment.Center) {
-            Crossfade(compactTitle, animationSpec = CodaMotion.fade(), label = "Library navigation title") { visible ->
-                if (visible) Text("音乐库", Modifier.semantics { heading() }, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-            }
-            SettingsGear(onSettings, Modifier.align(Alignment.CenterEnd).padding(end = 8.dp))
-        }
-        PullToRefreshBox(isRefreshing = refreshing, onRefresh = refreshLibrary, modifier = Modifier.weight(1f).fillMaxWidth()) {
+    Box(Modifier.fillMaxSize()) {
+        PullToRefreshBox(isRefreshing = refreshing, onRefresh = refreshLibrary, modifier = Modifier.fillMaxSize()) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val width = maxWidth
                 LazyColumn(
@@ -145,7 +143,9 @@ private fun PlatformLibraryProfile(
                     verticalArrangement = Arrangement.spacedBy(if (merged && providers.isNotEmpty()) 10.dp else if (wide) 22.dp else 18.dp),
                 ) {
                     if (!wide) item(key = "profile title") {
-                        Box(Modifier.padding(horizontal = inset)) { PageTitle("音乐库", root = false) }
+                        Box(Modifier.padding(horizontal = inset)) {
+                            PageTitle(PhoneTab.Library.title) { SettingsGear(onSettings) }
+                        }
                     }
                     item(key = "profile header") {
                         LibraryAccountHeader(
@@ -154,7 +154,7 @@ private fun PlatformLibraryProfile(
                             onLogin = onAccount, wide = wide,
                             onLocal = { onPage(PhonePage.Files, null) },
                             onCloud = { if (accounts.hasCloud) onPage(PhonePage.Cloud, null) },
-                            onRecents = { onPage(if (accounts.hasRecents) PhonePage.OnlineHistory else PhonePage.History, null) },
+                            onRecents = { onPage(PhonePage.History, null) },
                             onDownloads = { onPage(PhonePage.Downloads, null) },
                         ) { side ->
                             ProfileMore(model, hasLibrary, wide, onPage, onManageAccounts, side)
@@ -167,7 +167,7 @@ private fun PlatformLibraryProfile(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                if (wide) CodaAction(prominent = true, onClick = { onPage(PhonePage.Files, null) }) { Text("管理本地音乐") }
+                                if (wide) CodaAction(prominent = true, onClick = { onPage(PhonePage.Files, null) }) { Text(stringResource(R.string.nav_manage_local)) }
                                 PlatformPrompt(accounts, PlatformArea.Library, onManageAccounts, wide)
                             }
                         }
@@ -242,6 +242,12 @@ private fun PlatformLibraryProfile(
                         }
                     }
                 }
+            }
+        }
+        if (!wide) AnimatedVisibility(compactTitle, enter = fadeIn(CodaMotion.fade()), exit = fadeOut(CodaMotion.fade())) {
+            Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
+                Text(PhoneTab.Library.title, Modifier.semantics { heading() }, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                SettingsGear(onSettings, Modifier.align(Alignment.CenterEnd).padding(end = 8.dp))
             }
         }
     }
@@ -365,36 +371,36 @@ private fun ProfileMore(
     val hasPlayRanking = accounts.providers.any { MusicPlatformCapabilities.supports(it, PlatformCapability.PlayRanking) }
     val menu = rememberCodaMenuState()
     Box {
-        if (localRoot) LocalLibraryShortcut(PlayerIcons.More, "更多", side) { menu.open() }
-        else LibraryShortcut(PlayerIcons.More, "更多操作", side) { menu.open() }
-        CodaMenu(menu, "更多操作", anchorVisible = LocalPhoneTabVisible.current, width = 220.dp) {
+        if (localRoot) LocalLibraryShortcut(PlayerIcons.More, stringResource(R.string.nav_more), side) { menu.open() }
+        else LibraryShortcut(PlayerIcons.More, stringResource(R.string.nav_more_actions), side) { menu.open() }
+        CodaMenu(menu, stringResource(R.string.nav_more_actions), anchorVisible = LocalPhoneTabVisible.current, width = 220.dp) {
             if (hasLibrary) {
-                CodaMenuItem(PhonePage.Collections.title, icon = PlayerIcons.Star) {
+                CodaMenuItem(stringResource(R.string.nav_all_saved), icon = PlayerIcons.Star) {
                     menu.dismiss()
                     onPage(PhonePage.Collections, null)
                 }
             }
-            if (!wide) CodaMenuItem(PhonePage.Report.title, icon = PlayerIcons.AutoMix) {
+            if (!wide) CodaMenuItem(stringResource(R.string.lr_title), icon = PlayerIcons.AutoMix) {
                 menu.dismiss()
                 onPage(PhonePage.Report, null)
             }
             if (!wide && hasPlayRanking) {
-                CodaMenuItem(PhonePage.ListeningRank.title, icon = PlayerIcons.PlayRanking) {
+                CodaMenuItem(stringResource(R.string.nav_play_rank), icon = PlayerIcons.PlayRanking) {
                     menu.dismiss()
                     onPage(PhonePage.ListeningRank, null)
                 }
             }
-            CodaMenuItem("本地收藏", icon = PlayerIcons.Star) {
+            CodaMenuItem(stringResource(R.string.media_favorites), icon = PlayerIcons.Star) {
                 menu.dismiss()
                 onPage(PhonePage.Favorites, null)
             }
             if (!localRoot) {
-                CodaMenuItem(PhonePage.Files.title, icon = PlayerIcons.Folder) {
+                CodaMenuItem(stringResource(R.string.nav_local_music), icon = PlayerIcons.Folder) {
                     menu.dismiss()
                     onPage(PhonePage.Files, null)
                 }
                 CodaMenuDivider()
-                CodaMenuItem("账号与平台", icon = Icons.Default.AccountCircle) {
+                CodaMenuItem(stringResource(R.string.nav_accounts), icon = Icons.Default.AccountCircle) {
                     menu.dismiss()
                     onManageAccounts()
                 }
@@ -429,7 +435,7 @@ internal fun LibrarySectionPage(
     val focusedId = if (page == PhonePage.SavedAlbums) focusStore.focusedAlbumId else focusStore.getByKey(focusKey)
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { CatalogBackBar("音乐库", page.titleFor(platform ?: model.musicAccounts.baseProvider), back) }
+            Box(Modifier.weight(1f)) { CatalogBackBar(stringResource(R.string.nav_library), page.titleFor(platform ?: model.musicAccounts.baseProvider), back) }
             if (supportsFlow) {
                 TextButton(
                     onClick = { showsFlow = !showsFlow },
@@ -571,11 +577,11 @@ internal fun LibraryCollections(
     }
 
     Column(Modifier.fillMaxSize()) {
-        if (showBack) CatalogBackBar("音乐库", PhonePage.Collections.title, back)
+        if (showBack) CatalogBackBar(stringResource(R.string.nav_library), PhonePage.Collections.title, back)
         if (!hasLibrary) {
             CenterMessage {
                 Text("启用支持收藏的音乐平台后查看我的收藏")
-                TextButton(onClick = onManageAccounts) { Text("账号与平台") }
+                TextButton(onClick = onManageAccounts) { Text(stringResource(R.string.nav_accounts)) }
             }
         } else if (canShowFlow && showsFlow) {
             Row(
@@ -705,10 +711,13 @@ internal fun LibraryCollections(
 }
 
 @Composable
-private fun CollectionPlatformFilterRow(
+internal fun CollectionPlatformFilterRow(
     providers: List<MusicProvider>,
     selected: MusicProvider?,
     inset: Dp,
+    allTitle: String? = "全部",
+    allSelected: Boolean = selected == null,
+    leading: (@Composable () -> Unit)? = null,
     onSelect: (MusicProvider?) -> Unit,
 ) {
     LazyRow(
@@ -716,14 +725,15 @@ private fun CollectionPlatformFilterRow(
         contentPadding = PaddingValues(horizontal = inset),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        item(key = "all") {
+        if (leading != null) item(key = "leading") { leading() }
+        if (allTitle != null) item(key = "all") {
             CodaFilter(
-                selected = selected == null,
+                selected = allSelected,
                 onClick = { onSelect(null) },
-                label = { Text("全部") },
+                label = { Text(allTitle) },
             )
         }
-        items(providers, key = MusicProvider::name) { provider ->
+        items(providers, key = { "provider/" + it.sourceId }) { provider ->
             CodaFilter(
                 selected = selected == provider,
                 onClick = { onSelect(provider) },
@@ -822,7 +832,7 @@ internal fun AggregateLikedSongs(
         shown.forEach { model.loadCollection(it, refresh = true) }
     }
     Column(Modifier.fillMaxSize()) {
-        if (showBack) CatalogBackBar("音乐库", PhonePage.LikedSongs.title, back)
+        if (showBack) CatalogBackBar(stringResource(R.string.nav_library), PhonePage.LikedSongs.title, back)
         val statuses = providers.map(model::profilePlaylistStatus)
         val playlistsLoading = statuses.any { it?.startsWith("正在") == true }
         val playlistsFailed = statuses.any { it?.contains("失败") == true }
@@ -832,7 +842,7 @@ internal fun AggregateLikedSongs(
             CenterMessage {
                 Text("暂无喜欢的音乐")
                 MutedText("登录音乐平台后，可在这里查看各平台的红心歌曲")
-                TextButton(onClick = onManageAccounts) { Text("账号与平台") }
+                TextButton(onClick = onManageAccounts) { Text(stringResource(R.string.nav_accounts)) }
             }
         } else if (!wide) {
             val owner = "liked:${selected?.sourceId ?: "all"}"
@@ -941,23 +951,18 @@ private fun LoadScriptPlaylists(model: CodaModel, providers: List<MusicProvider>
 }
 
 @Composable
-internal fun LocalSongCollection(model: CodaModel, page: PhonePage, bottom: Dp, back: () -> Unit) {
-    val history = page == PhonePage.History
-    val title = if (history) page.title else "本地收藏"
-    val owner = "library:${page.name}"
-    val tracks = if (history) model.history else model.favorites
+internal fun LocalFavorites(model: CodaModel, bottom: Dp, back: () -> Unit) {
+    val title = stringResource(R.string.media_favorites)
+    val owner = "library:Favorites"
+    val tracks = model.favorites
     val cover = Track(owner, title, "", artwork = tracks.firstOrNull()?.artwork)
     Column(Modifier.fillMaxSize()) {
-        CatalogBackBar("音乐库", back = back)
-        SongCollectionPanel(model, tracks, cover, "${tracks.size} 首歌曲", "在$title 中搜索", bottom,
+        CatalogBackBar(PhoneTab.Library.title, back = back)
+        SongCollectionPanel(model, tracks, cover, stringResource(R.string.nav_song_count, tracks.size),
+            stringResource(R.string.nav_favorites_search), bottom,
             !model.localLibraryLoaded, model.localLibraryLoadFailed, model::retryLibrary,
-            empty = if (history) "暂无播放记录" else "暂无收藏的歌曲") { displayed, order, change ->
-            SongGroupActions(model, title, owner, tracks, displayed, order, change) { menu ->
-                if (history && tracks.isNotEmpty()) CodaMenuItem("清空播放记录", destructive = true) {
-                    menu.dismiss()
-                    model.clearHistory()
-                }
-            }
+            empty = stringResource(R.string.nav_no_favorites)) { displayed, order, change ->
+            SongGroupActions(model, title, owner, tracks, displayed, order, change)
         }
     }
 }

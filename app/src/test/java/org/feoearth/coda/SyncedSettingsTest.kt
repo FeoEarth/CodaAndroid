@@ -17,6 +17,16 @@ class SyncedSettingsTest {
     private val app get() = RuntimeEnvironment.getApplication()
     private val prefs get() = app.getSharedPreferences("coda", 0)
 
+    @Test fun freshLyricsShowTranslationOnlyAndRespectSavedRomanization() {
+        val settings = SyncedSettings(app)
+        assertFalse(prefs.showLyricRomanization)
+        assertEquals("off", settings.values()[SyncedSettings.ANNOTATION])
+        assertEquals(true, settings.values()[SyncedSettings.TRANSLATION])
+        prefs.edit().putBoolean("lyrics-romanization", true).apply()
+        assertTrue(prefs.showLyricRomanization)
+        assertEquals("romaji", settings.values()[SyncedSettings.ANNOTATION])
+    }
+
     @Test fun rejectsAllInvalidKnownFieldsBeforeWritingAnything() {
         val settings = SyncedSettings(app)
         val before = prefs.all
@@ -47,6 +57,7 @@ class SyncedSettingsTest {
 
     @Test fun onlyPortableFieldsChangeAndLegacyDataStaysLocal() {
         val settings = SyncedSettings(app)
+        prefs.edit().putBoolean("lyrics-romanization", true).apply()
         val expected = mapOf(
             "settings.wifiPlaybackQuality" to "master",
             "settings.cellularPlaybackQuality" to "highest",

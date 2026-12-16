@@ -84,8 +84,10 @@ internal class QishuiStreamDataSource(
     private fun upstream(media: PluginMedia?): DataSource {
         if (media == null) return upstreamFactory.createDataSource()
         media.check()
-        if (prefetch) return OkHttpDataSource.Factory(media.client).createDataSource()
-        return PlaybackReadAccounting.counted(OkHttpDataSource.Factory(media.playbackClient)).createDataSource()
+        val factory = OkHttpDataSource.Factory(media.client)
+        val source = (if (prefetch) factory else PlaybackReadAccounting.counted(factory)).createDataSource()
+        val ranges = media.ranges ?: return source
+        return PluginRangeDataSource(source, ranges) { media.authorizeRange(it.toString()) }
     }
 
     override fun open(dataSpec: DataSpec): Long {

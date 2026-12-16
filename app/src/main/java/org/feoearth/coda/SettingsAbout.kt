@@ -20,10 +20,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+private const val androidRepository = "https://github.com/FeoEarth/CodaAndroid"
 private const val upstreamWebsite = "https://wow-caicai.github.io/Coda/"
 
 @Composable
-internal fun AboutSettings(model: CodaModel, openLicenses: () -> Unit) {
+internal fun AboutSettings(openLicenses: () -> Unit) {
     var disclaimer by rememberSaveable { mutableStateOf(false) }
     if (disclaimer) DisclaimerDialog { disclaimer = false }
     SettingsSection(footer = "Coda 以 GNU AGPL v3.0 开源。音乐内容与数据来自所选音乐平台，版权归原权利人所有。") {
@@ -44,8 +45,6 @@ internal fun AboutSettings(model: CodaModel, openLicenses: () -> Unit) {
         }
         SettingsLine("开发者", "FeoEarth", icon = SettingsIcons.Person)
         SettingsDivider(withIcon = true)
-        UpdateSettings(model)
-        SettingsDivider(withIcon = true)
         SettingsLink("原项目官网", upstreamWebsite, SettingsIcons.Web)
         SettingsDivider(withIcon = true)
         SettingsLink("GitHub 仓库", androidRepository, SettingsIcons.Code, "CodaAndroid")
@@ -57,27 +56,6 @@ internal fun AboutSettings(model: CodaModel, openLicenses: () -> Unit) {
         SettingsLine("开源许可与致谢", icon = SettingsIcons.Document, kind = SettingsRowKind.Page, action = openLicenses)
         SettingsDivider(withIcon = true)
         SettingsLine("查看完整免责声明", icon = PlayerIcons.Disclaimer, action = { disclaimer = true })
-    }
-}
-
-@Composable
-private fun UpdateSettings(model: CodaModel) {
-    val update = model.updateCheck
-    SettingsToggle("启动时自动检查更新", model.autoCheckUpdates, model::changeAutoCheckUpdates, icon = PlayerIcons.Clock,
-        subtitle = if (RuntimeSafety.mode.extensions) null else PAUSED_SETTING)
-    SettingsDivider(withIcon = true)
-    val status = when (update) {
-        UpdateCheck.Idle -> null
-        UpdateCheck.Checking -> "正在检查…"
-        UpdateCheck.UpToDate -> "已是最新版本"
-        UpdateCheck.Failed -> "检查失败"
-        is UpdateCheck.Available -> "发现新版本"
-    }
-    SettingsLine("检查更新", status, icon = SettingsIcons.Refresh, enabled = update != UpdateCheck.Checking,
-        action = { model.checkForUpdates() })
-    if (update is UpdateCheck.Available) {
-        SettingsDivider(withIcon = true)
-        SettingsLink("查看新版本", update.release.url, SettingsIcons.Box, update.release.tag)
     }
 }
 

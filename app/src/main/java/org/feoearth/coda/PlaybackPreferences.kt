@@ -40,9 +40,11 @@ internal fun PlaybackPreference.withCommandOverrides(
     preferSpatialAudio = preferSpatialAudio ?: this.preferSpatialAudio,
 )
 
+private val defaultPlaybackQuality = AudioQuality.Extra
+
 internal data class PlaybackPreferenceSettings(
-    val wifi: PlaybackQualityTarget = PlaybackQualityTarget(AudioQuality.Standard),
-    val cellular: PlaybackQualityTarget = PlaybackQualityTarget(AudioQuality.Standard),
+    val wifi: PlaybackQualityTarget = PlaybackQualityTarget(defaultPlaybackQuality),
+    val cellular: PlaybackQualityTarget = PlaybackQualityTarget(defaultPlaybackQuality),
     val activeNetwork: PlaybackNetwork = PlaybackNetwork.Unknown,
     val sourceMode: PlaybackSourceMode = PlaybackSourceMode.Automatic,
     val preferSpatialAudio: Boolean = false,
@@ -63,7 +65,8 @@ internal object PlaybackPreferenceStore {
     @Synchronized
     fun migrateLegacy(preferences: SharedPreferences) {
         if (preferences.getBoolean(MIGRATED, false)) return
-        val quality = AudioQuality.fromWire(preferences.getString("audio-quality", null))
+        // A new install starts at 320 kbps. Existing per-network settings take precedence below.
+        val quality = AudioQuality.parse(preferences.getString("audio-quality", null)) ?: defaultPlaybackQuality
         val highest = preferences.getBoolean("always-highest-quality", false)
         preferences.edit()
             .putString(WIFI_QUALITY, preferences.getString(WIFI_QUALITY, quality.wire))

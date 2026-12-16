@@ -96,7 +96,7 @@ internal fun LocalMusicIndex.page(query: LocalQuery, offset: Int = 0, limit: Int
             args.toTypedArray()).use { rows ->
             val groups = buildList {
                 while (size < limit && rows.moveToNext()) add(LocalGroup(rows.getString(0),
-                    rows.getString(1).ifBlank { "未知" + shelf.label }, rows.getString(2), rows.getInt(3), rows.getString(4)))
+                    rows.getString(1).ifBlank { resources.getString(R.string.nav_unknown, resources.getString(shelf.label)) }, rows.getString(2), rows.getInt(3), rows.getString(4)))
             }
             LocalPage(groups = groups, more = rows.moveToNext())
         }

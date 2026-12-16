@@ -32,7 +32,7 @@ class TabletSidebarLibraryTest {
             listOf(netease),
             mapOf(netease to listOf(saved, owned, liked, owned, stale)),
         )
-        assertEquals(listOf(PhonePage.LikedSongs, PhonePage.OnlineHistory, PhonePage.Collections,
+        assertEquals(listOf(PhonePage.LikedSongs, PhonePage.History, PhonePage.Collections,
             PhonePage.Cloud, PhonePage.Downloads), library.shortcuts)
         assertEquals(liked, library.primaryLiked)
         val section = library.platformSections.single()
@@ -48,7 +48,7 @@ class TabletSidebarLibraryTest {
             listOf(qishui),
             mapOf(qishui to listOf(qishuiSaved, qishuiOwned, qishuiLiked)),
         )
-        assertEquals(listOf(PhonePage.LikedSongs, PhonePage.OnlineHistory, PhonePage.Collections, PhonePage.Downloads),
+        assertEquals(listOf(PhonePage.LikedSongs, PhonePage.History, PhonePage.Collections, PhonePage.Downloads),
             library.shortcuts)
         assertFalse(PhonePage.Cloud in library.shortcuts)
         assertEquals(listOf(qishuiLiked, qishuiOwned, qishuiSaved), library.platformSections.single().playlists)
@@ -76,7 +76,7 @@ class TabletSidebarLibraryTest {
         val library = tabletSidebarAggregateLibrary(listOf(MusicProvider.Kugou), mapOf(MusicProvider.Kugou to emptyList()))
         assertFalse(PhonePage.Collections in library.shortcuts)
         assertFalse(PhonePage.LikedSongs in library.shortcuts)
-        assertTrue(PhonePage.OnlineHistory in library.shortcuts)
+        assertTrue(PhonePage.History in library.shortcuts)
     }
 
     @Test fun avatarCycleChangesOnlyTheDisplayedIdentity() {

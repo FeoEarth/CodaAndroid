@@ -33,7 +33,7 @@ internal class LocalMediaBrowser(private val library: Library, private val music
             .setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_MIXED).build()).build()
 
     private fun root() = listOf(folder("coda.favorites", "本地收藏")) + shelves.map {
-        folder(key(it), if (it == LocalShelf.Songs) "本地音乐" else it.label)
+        folder(key(it), music.index.resources.getString(if (it == LocalShelf.Songs) R.string.nav_local_music else it.label))
     }
 
     fun children(parent: String, page: Int, size: Int): List<MediaItem> {

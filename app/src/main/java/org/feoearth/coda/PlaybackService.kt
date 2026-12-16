@@ -224,7 +224,9 @@ internal class Library(context: Context) {
         for (index in 0 until json.length()) {
             runCatching { Track.fromJson(json.getJSONObject(index)) }.getOrNull()?.let(parsed::add)
         }
-        val snapshot: List<Track> = parsed
+        val snapshot = if (key == HISTORY) {
+            parsed.asSequence().distinctBy(Track::id).take(PLAYBACK_HISTORY_LIMIT).toList()
+        } else parsed
         cachedLists[key] = raw to snapshot
         return snapshot
     }
@@ -284,14 +286,23 @@ internal class Library(context: Context) {
     }
 }
 
+private const val PLAYBACK_HISTORY_LIMIT = 500
+
 internal fun mergedPlaybackHistory(history: List<Track>, played: List<Track>): List<Track> {
-    var updated = history
-    for (track in played.asReversed()) {
-        if (updated.firstOrNull()?.id != track.id) {
-            updated = (listOf(track) + updated.filterNot { it.id == track.id }).take(100)
+    if (played.isEmpty() && history.size <= PLAYBACK_HISTORY_LIMIT) return history
+    val newest = played.singleOrNull()
+    if (newest != null) {
+        if (history.size <= PLAYBACK_HISTORY_LIMIT && history.firstOrNull() == newest) return history
+        // Persisted history is unique. Moving one song to the front needs no set of all 500 IDs.
+        return buildList(minOf(history.size + 1, PLAYBACK_HISTORY_LIMIT)) {
+            add(newest)
+            for (track in history) {
+                if (track.id != newest.id) add(track)
+                if (size == PLAYBACK_HISTORY_LIMIT) break
+            }
         }
     }
-    return updated
+    return (played.asSequence() + history.asSequence()).distinctBy(Track::id).take(PLAYBACK_HISTORY_LIMIT).toList()
 }
 
 private fun List<Track>.encoded(): String {
@@ -970,7 +981,7 @@ class PlaybackService : MediaLibraryService() {
         val shouldStart = synchronized(historyWorkLock) {
             pendingHistoryTracks.removeAll { it.first.id == track.id }
             pendingHistoryTracks.add(0, track to revision)
-            if (pendingHistoryTracks.size > 100) pendingHistoryTracks.removeAt(pendingHistoryTracks.lastIndex)
+            if (pendingHistoryTracks.size > PLAYBACK_HISTORY_LIMIT) pendingHistoryTracks.removeAt(pendingHistoryTracks.lastIndex)
             if (historyWorkerRunning) false else {
                 historyWorkerRunning = true
                 true
@@ -1801,14 +1812,18 @@ class PlaybackService : MediaLibraryService() {
 
     private fun retryQuality(
         item: MediaItem, stream: ResolvedPlayback, refresh: Boolean,
-        resume: Boolean? = null, stillCurrent: () -> Boolean,
+        resume: Boolean? = null, pluginStatus: Int? = null, stillCurrent: () -> Boolean,
     ): Boolean {
         if (!runtimeReady) return false
         val track = item.track() ?: return false
         val id = item.playbackResourceId() ?: return false
         if (track.localUri != null || stream.audio.preview) return false
-        val recovery = (streamRecovery.get(id) ?: StreamRecovery()).afterFailure(stream, refresh) ?: return false
+        val prior = streamRecovery.get(id) ?: StreamRecovery()
+        val recovery = if (pluginStatus == null) prior.afterFailure(stream, refresh)
+            else prior.afterPluginHttpFailure(stream, pluginStatus)
+        if (recovery == null && pluginStatus == null) return false
         if (::resolutionScheduler.isInitialized) resolutionScheduler.invalidateFailed(stream)
+        if (recovery == null) return false
         if (!recovery.refreshAddress) stream.cacheKey?.let { key -> playbackScope.launch(Dispatchers.IO) { audioCache.discard(key) } }
         replaceForRecovery(item, recovery.state, PlaybackAttempt.Refresh, stillCurrent, resume)
         return true
@@ -1868,8 +1883,10 @@ class PlaybackService : MediaLibraryService() {
             player.currentMediaItem?.playbackResourceId() == currentItem.playbackResourceId()
         val id = failedItem.playbackResourceId() ?: return
         val stream = resources.lookup(id)
-        if (stream != null && retryQuality(failedItem, stream,
-                refresh = !isAudioFormatError(error), stillCurrent = ::stillCurrent)) return
+        val status = stream?.audio?.pluginMedia?.onPlayerError(error, id)
+        if (stream != null && retryQuality(failedItem, stream, refresh = !isAudioFormatError(error),
+                pluginStatus = status, stillCurrent = ::stillCurrent)) return
+        if (status != null) return // Do not re-enter the generic unresolved-source retry loop.
         val prior = streamRecovery.get(id) ?: StreamRecovery()
         val reason = error.takeIf { it.type == ExoPlaybackException.TYPE_SOURCE }?.sourceException
         val kind = classifyPlaybackFailure(reason)

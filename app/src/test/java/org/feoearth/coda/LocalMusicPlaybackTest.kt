@@ -72,7 +72,7 @@ class LocalMusicPlaybackTest {
                 LocalTags(mapOf(LocalField.Title to "Track $it"), 4000L))
         })
         db.finishScan("documents", true)
-        val parent = browser.children(LIBRARY_ROOT, 0, 10).first { it.mediaMetadata.title == "本地音乐" }
+        val parent = browser.children(LIBRARY_ROOT, 0, 10).first { it.mediaMetadata.title == app.getString(R.string.nav_local_music) }
         val page = browser.children(parent.mediaId, 1, 2)
         assertEquals(listOf("Track 3", "Track 4"), page.map { it.mediaMetadata.title })
         assertEquals(4, browser.searchCount("Track"))

@@ -1,5 +1,6 @@
 package org.feoearth.coda
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -18,7 +19,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.IconButton
-import androidx.compose.ui.semantics.heading
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
@@ -139,10 +139,8 @@ internal fun LocalLibraryHeader(
     onRecents: () -> Unit,
     more: @Composable (Dp) -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("音乐库", Modifier.weight(1f).semantics { heading() }, fontSize = 34.sp, lineHeight = 40.sp,
-            fontWeight = FontWeight.Bold, letterSpacing = (-1).sp)
-        IconButton(openSources) { Icon(Icons.Default.Add, "导入与音乐来源", tint = MaterialTheme.colorScheme.primary) }
+    PageTitle(PhoneTab.Library.title) {
+        IconButton(openSources) { Icon(Icons.Default.Add, stringResource(R.string.nav_import_sources), tint = MaterialTheme.colorScheme.primary) }
         SettingsGear(onSettings)
     }
     val notice = if (RuntimeSafety.mode.extensions) {
@@ -150,16 +148,22 @@ internal fun LocalLibraryHeader(
         platformNotice(PlatformArea.Library, installed, directory, guests = false)
     } else null
     BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-        val scale = LocalDensity.current.fontScale
-        val side = maxOf(48.dp, 52.dp * scale)
-        val separate = notice != null && localActionsNeedRow(maxWidth.value, scale, notice.action.length)
-        val width = minOf(side, maxWidth / 3)
+        val density = LocalDensity.current
+        val scale = density.fontScale
+        val downloads = stringResource(R.string.nav_downloads)
+        val labelStyle = androidx.compose.material3.LocalTextStyle.current.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+        val labelWidth = with(density) { measurer.measure(downloads, style = labelStyle, maxLines = 1).size.width.toDp() }
+        val side = maxOf(48.dp, 52.dp * scale, labelWidth + 4.dp)
+        val separate = notice != null && localActionsNeedRow(maxWidth.value, scale,
+            stringResource(notice.action).length, side.value)
+        val width = if (separate || notice == null) maxWidth / 3 else minOf(side, maxWidth / 3)
         val platform: @Composable () -> Unit = {
             if (notice != null) {
                 Row(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) {
                     if (notice.target == SettingsPage.Overview) onManageAccounts() else onSettings(notice.target)
                 }, verticalAlignment = Alignment.CenterVertically) {
-                    Text(notice.action, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Text(stringResource(notice.action), color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 14.sp, fontWeight = FontWeight.Medium)
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null,
                         Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -171,16 +175,17 @@ internal fun LocalLibraryHeader(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = if (separate || notice == null) Arrangement.SpaceEvenly else Arrangement.spacedBy(4.dp)) {
                 if (!separate && notice != null) Box(Modifier.weight(1f)) { platform() }
-                LocalLibraryShortcut(PlayerIcons.Clock, "最近播放", width, onRecents)
-                LocalLibraryShortcut(CodaNavigationIcons.Download, "下载", width, onDownloads)
+                LocalLibraryShortcut(PlayerIcons.Clock, stringResource(R.string.nav_recents), width, onRecents)
+                LocalLibraryShortcut(CodaNavigationIcons.Download, downloads, width, onDownloads)
                 more(width)
             }
         }
     }
 }
 
-internal fun localActionsNeedRow(width: Float, fontScale: Float, platformLength: Int): Boolean =
-    width < maxOf(48f, 52f * fontScale) * 3 + 14f * fontScale * platformLength + 36f
+internal fun localActionsNeedRow(
+    width: Float, fontScale: Float, platformLength: Int, shortcutWidth: Float = maxOf(48f, 52f * fontScale),
+): Boolean = width < shortcutWidth * 3 + 14f * fontScale * platformLength + 36f
 
 @Composable
 internal fun LocalLibraryShortcut(icon: ImageVector, label: String, width: Dp, action: () -> Unit) {
@@ -201,9 +206,9 @@ internal fun LibraryAccountHeader(model: CodaModel, inset: Dp, onLogin: () -> Un
     val current = accounts.getOrNull(index)
     val platform = current?.provider ?: model.musicAccounts.directory.loginTarget(model.musicAccounts.saved)
     val placeholder = when {
-        model.musicAccounts.directory.localLibraryOnly -> "本地音乐"
-        current == null && model.musicAccounts.browsingProviders.isNotEmpty() -> "游客模式"
-        else -> "未登录"
+        model.musicAccounts.directory.localLibraryOnly -> stringResource(R.string.nav_local_music)
+        current == null && model.musicAccounts.browsingProviders.isNotEmpty() -> stringResource(R.string.nav_guest_mode)
+        else -> stringResource(R.string.nav_logged_out)
     }
     val reduced = LocalReducedMotion.current
     val animation = if (reduced) snap() else if (wide) spring<Float>(.82f, 273f) else CodaMotion.settle
@@ -294,7 +299,7 @@ internal fun LibraryAccountHeader(model: CodaModel, inset: Dp, onLogin: () -> Un
                         Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = if (platform != null) onLogin else onLocal),
                         contentAlignment = Alignment.CenterStart,
                     ) {
-                        Text(platform?.let { "登录${it.label}" } ?: if (wide) "我的音乐" else "本地音乐",
+                        Text(platform?.let { stringResource(R.string.nav_sign_in_to, it.label) } ?: if (wide) stringResource(R.string.nav_library_more) else stringResource(R.string.nav_local_music),
                             color = CodaRed, fontWeight = FontWeight.Bold, fontSize = 20.sp, maxLines = 2,
                             overflow = TextOverflow.Ellipsis)
                     } else Crossfade(current, animationSpec = if (wide && !reduced) spring(.82f, 273f) else CodaMotion.fade(), label = "Library account") {
@@ -328,9 +333,9 @@ private fun AccountShortcuts(hasCloud: Boolean, onCloud: () -> Unit, onRecents: 
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).widthIn(min = maxWidth),
             horizontalArrangement = if (labeled) Arrangement.SpaceBetween else Arrangement.spacedBy(gap),
             verticalAlignment = Alignment.CenterVertically) {
-            LibraryShortcut(PlayerIcons.Cloud, "云盘", circle, hasCloud, if (labeled) "云盘" else null, onCloud)
-            LibraryShortcut(PlayerIcons.Clock, "最近播放", circle, caption = if (labeled) "最近" else null, action = onRecents)
-            LibraryShortcut(CodaNavigationIcons.Download, "下载", circle, caption = if (labeled) "下载" else null, action = onDownloads)
+            LibraryShortcut(PlayerIcons.Cloud, stringResource(R.string.nav_cloud), circle, hasCloud, if (labeled) stringResource(R.string.nav_cloud) else null, onCloud)
+            LibraryShortcut(PlayerIcons.Clock, stringResource(R.string.nav_recents), circle, caption = if (labeled) stringResource(R.string.nav_recent_short) else null, action = onRecents)
+            LibraryShortcut(CodaNavigationIcons.Download, stringResource(R.string.nav_downloads), circle, caption = if (labeled) stringResource(R.string.nav_downloads) else null, action = onDownloads)
             more(circle)
         }
     }

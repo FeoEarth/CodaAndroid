@@ -68,6 +68,7 @@ internal fun pluginQualityOptions(response: JSONArray): List<DetectedQuality> =
 internal class PluginAudioResults(private val now: () -> Long = System::nanoTime) {
     private class Answer(val at: Long, val json: String) {
         var probe: Pair<String, OfficialAudio>? = null
+        var failed = false
     }
     private val entries = LinkedHashMap<String, Answer>(32, .75f, true)
     private var stopped = false
@@ -80,7 +81,7 @@ internal class PluginAudioResults(private val now: () -> Long = System::nanoTime
     }
 
     @Synchronized fun get(key: String): JSONObject? {
-        val response = active(key)?.let { JSONObject(it.json) } ?: return null
+        val response = active(key)?.takeUnless { it.failed }?.let { JSONObject(it.json) } ?: return null
         val raw = response.opt("url") as? String ?: return response
         val expiry = runCatching { playbackResourceExpiryMs(java.net.URI(raw)) }.getOrNull()
         if (expiry == null || expiry > System.currentTimeMillis()) return response
@@ -88,13 +89,30 @@ internal class PluginAudioResults(private val now: () -> Long = System::nanoTime
         return null
     }
 
+    // Bind an error to this answer only. A late error must not evict a
+    // replacement, even if both resolutions happened to return the same URL.
+    @Synchronized fun rejection(key: String, answer: JSONObject): () -> Unit {
+        val current = active(key)?.takeIf { it.json == answer.toString() } ?: return {}
+        return {
+            synchronized(this) {
+                if (entries[key] === current) {
+                    current.failed = true
+                    current.probe = null
+                }
+            }
+        }
+    }
+
+    @Synchronized fun refreshRanges(key: String): Boolean =
+        active(key)?.let { it.failed && JSONObject(it.json).opt("boundedRanges") == true } == true
+
     // The media proof expires with the SDK answer. Never reuse an authorization, HTTP client,
     // or decrypted file binding. Callers still validate their own live media grant.
     @Synchronized fun inspected(key: String, probeKey: String): OfficialAudio? =
         active(key)?.probe?.takeIf { it.first == probeKey }?.second
 
     @Synchronized fun recordInspection(key: String, probeKey: String, audio: OfficialAudio) {
-        if (audio.verified && !audio.preview) active(key)?.probe = probeKey to audio.copy(pluginMedia = null)
+        if (audio.verified && !audio.preview) active(key)?.takeUnless { it.failed }?.probe = probeKey to audio.copy(pluginMedia = null)
     }
 
     @Synchronized fun put(key: String, response: JSONObject) {
@@ -173,6 +191,7 @@ internal object PluginAudio {
                 return@executeCoalesced it
             }
             val dto = if (origin.foreignTrack != null) song.foreignSong() else song.scriptSong()
+            if (!download && reuse.refreshRanges(key)) dto.put("refreshAudio", true)
             val action = if (download || origin.resourceDiscovery) null
                 else RuntimeAccess.playback(origin.requestContext, origin.requestPriority)
             val response = RuntimeAccess.scoped(action) {
@@ -185,7 +204,8 @@ internal object PluginAudio {
         requireCurrent(provider, revision)
         val rights = if (download) pluginDownloadRights(metadata, answer) else DownloadRights.Denied
         if (download && rights == DownloadRights.Denied) throw DownloadNotAuthorizedException("该资源限制下载或含受保护内容")
-        val resource = parse(provider, revision, answer, PluginHub.mediaAccess(provider), rights)
+        val access = PluginHub.mediaAccess(provider)
+        val resource = parse(provider, revision, answer, access, rights, key, !download && !preview)
         val media = resource.media
         if (download) media.checkDownload()
         val duration = if (preview) previewDuration(origin.attempt, priority.current(), resource.duration)
@@ -207,7 +227,7 @@ internal object PluginAudio {
                     if (!preview && rejected == RejectedAudio()) proofs.inspected(key, probeKey)?.let {
                         return@executeCoalesced it
                     }
-                    val audio = OfficialAudioProbe.remote(uri, null, duration, resource.bitrate, media.client, declared)
+                    val audio = OfficialAudioProbe.remote(uri, null, duration, resource.bitrate, media.client, declared, media.ranges)
                         ?: throw TrackUnavailable("音频服务器未提供可核验整曲")
                     media.check()
                     if (!preview) proofs.recordInspection(key, probeKey, audio)
@@ -258,7 +278,10 @@ internal object PluginAudio {
         val playAuth: String?, val keyFingerprint: String, val title: String?, val format: String?,
     )
 
-    private fun parse(provider: MusicProvider, revision: String, answer: JSONObject, access: PluginAccess, rights: DownloadRights): Resource {
+    private fun parse(
+        provider: MusicProvider, revision: String, answer: JSONObject, access: PluginAccess, rights: DownloadRights,
+        cacheKey: String, playback: Boolean,
+    ): Resource {
         val url = answer.opt("url") as? String ?: throw TrackUnavailable("插件未提供音频地址")
         val encryption = answer.optJSONObject("encryption")
         val scheme = encryption?.string("scheme")
@@ -268,8 +291,12 @@ internal object PluginAudio {
             throw TrackUnavailable("音频加密信息无效")
         }
         access.check()
+        val size = answer.optLong("size").takeIf { it > 0 }
+        val ranges = if (playback && encryption == null && answer.opt("boundedRanges") == true &&
+            url.startsWith("https://") && size != null) PluginByteRanges(size) else null
         val media = PluginMedia(provider, revision, url, access.liveGrants, access.mediaCancellation,
-            key.takeIf { scheme == "qmc" }, rights, access.manifest.services)
+            key.takeIf { scheme == "qmc" }, rights, access.manifest.services,
+            ranges = ranges, rejectAddress = access.audioResults.rejection(cacheKey, answer))
         return Resource(media, AudioQuality.parse(answer.string("quality")),
             bitrateBps(answer.optLong("bitrate")), answer.optLong("size").takeIf { it > 0 },
             answer.optLong("durationMs").takeIf { it in 1..86_400_000L },

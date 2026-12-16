@@ -1,5 +1,6 @@
 package org.feoearth.coda
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -171,7 +172,7 @@ internal fun DockTrackSummary(
     val radius = if (capsule) 6.dp else 7.dp
     val shape = if (capsule) ContinuousArtworkShape(radius) else RoundedCornerShape(radius)
     val artwork = Modifier.size(if (compact) 34.dp else 40.dp)
-    val expand = if (track != null) Modifier.clickable(onClickLabel = "打开正在播放", onClick = openPlayer) else Modifier
+    val expand = if (track != null) Modifier.clickable(onClickLabel = stringResource(R.string.nav_open_player), onClick = openPlayer) else Modifier
     Row(modifier.onGloballyPositioned {
         if (track == null) motion.dockSummary = null
         else if (!motion.moving) motion.dockSummary = Rect(it.positionInRoot(), it.size.toSize())
@@ -186,9 +187,9 @@ internal fun DockTrackSummary(
         val ink = LocalContentColor.current
         Column(Modifier.padding(start = if (compact) 6.dp else 10.dp, end = if (capsule && !compact) 10.dp else 4.dp),
             verticalArrangement = Arrangement.spacedBy(if (capsule) 1.dp else 0.dp)) {
-            Text(track?.title ?: "未在播放", Modifier.playerElement(PlayerElement.Title), color = ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 18.sp,
+            Text(track?.title ?: stringResource(R.string.nav_not_playing), Modifier.playerElement(PlayerElement.Title), color = ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 18.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(if (preview) "试听片段" else track?.artist?.ifBlank { "Coda" } ?: "Coda",
+            Text(if (preview) stringResource(R.string.nav_preview) else track?.artist?.ifBlank { "Coda" } ?: "Coda",
                 Modifier.playerElement(PlayerElement.Artist), fontSize = 12.sp, lineHeight = 15.sp, color = ink.copy(alpha = if (capsule) .62f else .68f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -197,14 +198,15 @@ internal fun DockTrackSummary(
 @Composable
 internal fun DockTransport(model: CodaModel, enabled: Boolean, buttonSize: Dp = 42.dp, iconSize: Dp = 23.dp) {
     val tint = LocalContentColor.current.copy(alpha = if (enabled) 1f else .65f)
-    DockControl(PlayerElement.Previous, PlayerIcons.Previous, "上一首", enabled, buttonSize, iconSize, model::previous)
+    DockControl(PlayerElement.Previous, PlayerIcons.Previous, stringResource(R.string.media_previous), enabled && !model.personalFmPlaying, buttonSize, iconSize, model::previous)
     val interaction = remember { MutableInteractionSource() }
     IconButton(onClick = model::togglePlay, enabled = enabled, modifier = Modifier.size(buttonSize).playerElement(PlayerElement.Playback), interactionSource = interaction) {
         if (enabled && model.buffering) {
-            CircularProgressIndicator(Modifier.size(20.dp).semantics { contentDescription = "暂停" }, color = tint, strokeWidth = 2.dp)
+            val pause = stringResource(R.string.media_pause)
+            CircularProgressIndicator(Modifier.size(20.dp).semantics { contentDescription = pause }, color = tint, strokeWidth = 2.dp)
         } else Box(Modifier.dockPressFeedback(interaction)) { PlaybackGlyph(enabled && model.playbackRequested, iconSize, tint) }
     }
-    DockControl(PlayerElement.Next, PlayerIcons.Next, "下一首", enabled, buttonSize, iconSize, model::next)
+    DockControl(PlayerElement.Next, PlayerIcons.Next, stringResource(R.string.media_next), enabled, buttonSize, iconSize, model::next)
 }
 
 @Composable

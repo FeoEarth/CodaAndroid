@@ -260,6 +260,17 @@ class PlaybackRecoveryTest {
         assertFalse(PlaybackIdentity.matches(original, qq.copy(isrc = "TWA530300004")))
     }
 
+    @Test fun pluginHttpFailureDoesNotResetItsBudgetWithNewRequestIds() {
+        val first = audio(PlaybackOrigin(qq, requestContext = PlaybackRequestContext("a", "slot", "1")))
+        val next = audio(first.origin.copy(requestContext = PlaybackRequestContext("b", "slot", "2")))
+        val initial = StreamRecovery()
+        val retry = requireNotNull(initial.afterPluginHttpFailure(first, 403))
+        assertTrue(retry.refreshAddress)
+        assertNull(retry.state.afterPluginHttpFailure(next, 403))
+        assertNull(retry.state.afterPluginHttpFailure(next, 503))
+        for (code in listOf(0, 400, 401, 429, 451)) assertNull(initial.afterPluginHttpFailure(first, code))
+    }
+
     @Test fun officialRecoveryRefreshesAnExpiredAddressOnlyOnceBeforeExcludingIt() {
         val original = audio(PlaybackOrigin(netease))
         val refresh = requireNotNull(StreamRecovery().afterFailure(original, refresh = true))

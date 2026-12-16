@@ -18,7 +18,7 @@ import org.robolectric.annotation.Config
 import kotlin.system.measureNanoTime
 
 @RunWith(RobolectricTestRunner::class)
-@Config(application = Application::class, sdk = [35])
+@Config(application = Application::class, sdk = [35], qualifiers = "zh-rCN")
 class PhoneParityTest : CodaSettingsComposeFixture() {
     @Config(sdk = [26, 35])
     @Test fun sortingIsNumericStableAndIndependentOfSongIdentifiers() {
@@ -33,8 +33,8 @@ class PhoneParityTest : CodaSettingsComposeFixture() {
         assertEquals(listOf(second, third, second), filterSongs(SongOrder.Reverse.sort(songs), "  sONG 2"))
         assertEquals(listOf(second, second), filterSongs(songs, "dan"))
         assertEquals(listOf(first), filterSongs(songs, "BLUE"))
-        assertEquals("默认顺序", SongOrder.Original.title)
-        assertEquals("倒序", SongOrder.Reverse.title)
+        assertEquals("默认顺序", org.robolectric.RuntimeEnvironment.getApplication().getString(SongOrder.Original.titleRes))
+        assertEquals("倒序", org.robolectric.RuntimeEnvironment.getApplication().getString(SongOrder.Reverse.titleRes))
         assertSame(songs, SongOrder.Newest.sort(songs))
         assertSame(songs, SongOrder.Oldest.sort(songs, listOf(1L)))
         val times = listOf(20L, 30L, 20L, 25L)

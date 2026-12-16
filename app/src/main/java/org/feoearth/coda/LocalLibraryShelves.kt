@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package org.feoearth.coda
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.horizontalScroll
@@ -35,7 +36,7 @@ internal fun LocalLibraryShelves(shelf: LocalShelf, scroll: ScrollState, select:
             Box(Modifier.selectable(active, role = Role.Tab) { select(option) }
                 .sizeIn(minWidth = 48.dp, minHeight = 48.dp).padding(horizontal = 10.dp),
                 contentAlignment = Alignment.Center) {
-                Text(option.label, Modifier.drawBehind {
+                Text(stringResource(option.label), Modifier.drawBehind {
                     val width = size.width * progress
                     if (width > 0f) drawRoundRect(colors.primary, Offset((size.width - width) / 2, size.height + 3.dp.toPx()),
                         Size(width, 2.5.dp.toPx()), CornerRadius(2.dp.toPx()))

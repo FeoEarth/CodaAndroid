@@ -72,7 +72,6 @@ internal fun tabletSidebarAggregateLibrary(
 ): TabletSidebarAggregateLibrary {
     val hasLibrary = providers.isNotEmpty()
     val hasCloud = providers.any { MusicPlatformCapabilities.supports(it, PlatformCapability.Cloud) }
-    val hasRecents = providers.any { MusicPlatformCapabilities.supports(it, PlatformCapability.RecentPlays) }
     val hasCollections = providers.any { MusicPlatformCapabilities.supports(it, PlatformCapability.Collections) }
 
     val sections = providers.map { provider ->
@@ -91,7 +90,7 @@ internal fun tabletSidebarAggregateLibrary(
     val shortcuts = buildList {
         if (hasLibrary) {
             if (hasLiked) add(PhonePage.LikedSongs)
-            add(if (hasRecents) PhonePage.OnlineHistory else PhonePage.History)
+            add(PhonePage.History)
             if (hasCollections) add(PhonePage.Collections)
             if (hasCloud) add(PhonePage.Cloud)
             add(PhonePage.Downloads)

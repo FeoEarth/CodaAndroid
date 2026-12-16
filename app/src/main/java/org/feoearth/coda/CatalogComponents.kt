@@ -1,5 +1,6 @@
 package org.feoearth.coda
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.StartOffset
 import androidx.compose.animation.core.animateFloat
@@ -121,7 +122,7 @@ internal fun catalogBackButton(
         Row(Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = back)
             .heightIn(min = 40.dp).widthIn(min = 40.dp, max = 132.dp).padding(horizontal = 7.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "返回", Modifier.size(26.dp), tint = MaterialTheme.colorScheme.primary)
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, stringResource(R.string.nav_back), Modifier.size(26.dp), tint = MaterialTheme.colorScheme.primary)
             if (showOrigin && origin.isNotBlank()) Text(origin, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 color = MaterialTheme.colorScheme.primary)
         }
@@ -286,7 +287,7 @@ internal fun LazyListScope.catalogTrackList(
     ranks: Map<String, ChartRank> = emptyMap(),
     source: Long = 0,
     searchVersions: Map<String, List<Track>>? = null, aggregateSearch: Boolean = false,
-    removeLabel: String = "从歌单移除",
+    removeLabel: String = "从歌单移除", showProvider: Boolean = false,
 ) {
     val playbackIntent = if (aggregateSearch) PlaybackIntent.Aggregate else PlaybackIntent.Normal
     val columns = if (wide && width >= 700.dp) 2 else 1
@@ -301,7 +302,7 @@ internal fun LazyListScope.catalogTrackList(
                 else Column(Modifier.weight(1f)) {
                     TrackRow(track, model, { model.play(tracks, index, source, playbackIntent) },
                         playbackIntent = playbackIntent, remove = remove?.let { action -> { action(track) } }, removeLabel = removeLabel, libraryStyle = true,
-                        rank = ranks[track.id], searchVersions = searchVersions?.get(track.id).orEmpty().takeIf { searchVersions != null })
+                        showProvider = showProvider, rank = ranks[track.id], searchVersions = searchVersions?.get(track.id).orEmpty().takeIf { searchVersions != null })
                     if (row + 1 < rows && index + 1 < tracks.size) CatalogTrackDivider()
                 }
             }

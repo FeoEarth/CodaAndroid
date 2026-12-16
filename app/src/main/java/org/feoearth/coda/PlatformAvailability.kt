@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package org.feoearth.coda
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 internal enum class PlatformArea { Home, Library, Search }
-internal data class PlatformNotice(val title: String, val detail: String, val action: String,
-    val target: SettingsPage, val plugin: String? = null)
+internal data class PlatformNotice(
+    @field:androidx.annotation.StringRes val title: Int,
+    @field:androidx.annotation.StringRes val detail: Int,
+    @field:androidx.annotation.StringRes val action: Int,
+    val target: SettingsPage, val plugin: String? = null, val pluginName: String? = null,
+)
 
 // A guest or signed-out platform still belongs in the account UI.
 internal val PlatformDirectory.localLibraryOnly: Boolean get() = order.all { it in disabled }
@@ -30,33 +34,33 @@ internal fun platformNotice(
                 area == PlatformArea.Search && "search" in record.grants.deniedFeatures)
     }
     return when {
-        platforms.isEmpty() && wide -> PlatformNotice("本地音乐", "可播放本地文件和已下载歌曲。添加平台插件以浏览在线内容。", "添加平台插件", SettingsPage.Plugins)
+        platforms.isEmpty() && wide -> PlatformNotice(R.string.nav_local_music, R.string.nav_tablet_prompt, R.string.nav_add_plugin, SettingsPage.Plugins)
         platforms.isEmpty() -> when (area) {
-            PlatformArea.Home -> PlatformNotice("在线推荐", "连接音乐平台即可浏览歌单和排行榜。", "添加平台插件", SettingsPage.Plugins)
-            PlatformArea.Search -> PlatformNotice("在线搜索", "连接音乐平台即可搜索歌曲、歌手和专辑。", "添加平台插件", SettingsPage.Plugins)
-            PlatformArea.Library -> PlatformNotice("本地音乐", "可播放本地文件和已下载歌曲。", "添加平台插件", SettingsPage.Plugins)
+            PlatformArea.Home -> PlatformNotice(R.string.nav_home_online, R.string.nav_home_prompt, R.string.nav_add_plugin, SettingsPage.Plugins)
+            PlatformArea.Search -> PlatformNotice(R.string.nav_search_online, R.string.nav_search_prompt, R.string.nav_add_plugin, SettingsPage.Plugins)
+            PlatformArea.Library -> PlatformNotice(R.string.nav_local_music, R.string.nav_local_prompt, R.string.nav_add_plugin, SettingsPage.Plugins)
         }
-        order.isEmpty() -> PlatformNotice("没有启用的平台", "请检查插件启用状态及来源模式。", "管理插件", SettingsPage.Plugins)
-        directory.localLibraryOnly -> PlatformNotice("平台已停用", "在账号管理中启用平台即可继续。", "账号与平台", SettingsPage.Overview)
-        blocked != null -> PlatformNotice("尚未授权", "请检查${blocked.manifest.name}的网络和功能权限。", "权限管理", SettingsPage.PluginPermissions, blocked.id)
-        area == PlatformArea.Search -> PlatformNotice("没有可用的在线搜索", "当前平台未提供搜索能力。", "管理插件", SettingsPage.Plugins)
-        guests -> PlatformNotice("正在使用游客模式", "登录后可查看插件支持的个人歌单和收藏。", "账号与平台", SettingsPage.Overview)
-        else -> PlatformNotice("尚未登录", "登录已有平台或在账号管理中启用游客浏览。", "账号与平台", SettingsPage.Overview)
+        order.isEmpty() -> PlatformNotice(R.string.nav_no_platform, R.string.nav_check_platform, R.string.nav_manage_plugins, SettingsPage.Plugins)
+        directory.localLibraryOnly -> PlatformNotice(R.string.nav_disabled_platform, R.string.nav_enable_platform, R.string.nav_accounts, SettingsPage.Overview)
+        blocked != null -> PlatformNotice(R.string.nav_unauthorized, R.string.nav_permissions_prompt, R.string.nav_permissions, SettingsPage.PluginPermissions, blocked.id, blocked.manifest.name)
+        area == PlatformArea.Search -> PlatformNotice(R.string.nav_no_search, R.string.nav_search_unavailable, R.string.nav_manage_plugins, SettingsPage.Plugins)
+        guests -> PlatformNotice(R.string.nav_guest, R.string.nav_guest_prompt, R.string.nav_accounts, SettingsPage.Overview)
+        else -> PlatformNotice(R.string.nav_signed_out, R.string.nav_sign_in_prompt, R.string.nav_accounts, SettingsPage.Overview)
     }
 }
 
 @Composable
 internal fun PlatformPrompt(accounts: MusicAccounts, area: PlatformArea, fallback: () -> Unit, wide: Boolean = false) {
     if (!RuntimeSafety.mode.extensions) {
-        MutedText("当前运行模式已暂停插件，本地音乐仍可使用。")
+        MutedText(stringResource(R.string.nav_paused))
         return
     }
     val installed by PluginHub.installed.collectAsStateWithLifecycle()
     val open = LocalPluginAction.current
     val notice = platformNotice(area, installed, accounts.directory, accounts.browsingProviders.isNotEmpty(), wide)
-    Text(notice.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-    MutedText(notice.detail)
-    CodaAction(prominent = true, onClick = { open?.invoke(notice.plugin, notice.target) ?: fallback() }) { Text(notice.action) }
+    Text(stringResource(notice.title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+    MutedText(if (notice.pluginName == null) stringResource(notice.detail) else stringResource(notice.detail, notice.pluginName))
+    CodaAction(prominent = true, onClick = { open?.invoke(notice.plugin, notice.target) ?: fallback() }) { Text(stringResource(notice.action)) }
 }
 
 internal fun PlatformArea.includesOperation(operation: String): Boolean {

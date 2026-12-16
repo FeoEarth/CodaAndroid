@@ -2,6 +2,7 @@
 // Ported from Coda 0.1.5 PhoneCoverFlow.swift, IOSMainWindow.swift, and GlassTabBar.swift.
 package org.feoearth.coda
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -69,16 +70,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 internal enum class LandscapeShortcut(
-    val title: String,
+    @field:androidx.annotation.StringRes val title: Int,
     val icon: ImageVector,
 ) {
-    Home("推荐", Icons.Default.Home),
-    Explore("探索", CodaNavigationIcons.Explore),
-    Library("音乐库", CodaNavigationIcons.Library),
-    Cloud("云盘", PlayerIcons.Cloud),
-    Recents("最近", PlayerIcons.Clock),
-    Downloads("下载", PlayerIcons.Downloads),
-    Collections("收藏", PlayerIcons.Star);
+    Home(R.string.nav_home, Icons.Default.Home),
+    Explore(R.string.nav_explore, CodaNavigationIcons.Explore),
+    Library(R.string.nav_library, CodaNavigationIcons.Library),
+    Cloud(R.string.nav_cloud, PlayerIcons.Cloud),
+    Recents(R.string.nav_recent_short, PlayerIcons.Clock),
+    Downloads(R.string.nav_downloads, PlayerIcons.Downloads),
+    Collections(R.string.nav_collections, PlayerIcons.Star);
 
     companion object {
         val leading: List<LandscapeShortcut> = listOf(Home, Explore, Library)
@@ -165,7 +166,6 @@ internal fun landscapeShortcutForCoverFlowPage(page: CoverFlowPage): LandscapeSh
 internal fun destinationForLandscapeShortcut(
     shortcut: LandscapeShortcut,
     currentNavigation: PhoneNavigation,
-    hasRecents: Boolean = true,
 ): PhoneDestination = when (shortcut) {
     LandscapeShortcut.Home -> if (currentNavigation.tab == PhoneTab.Home) PhoneDestination(PhoneTab.Home)
         else currentNavigation.destination(PhoneTab.Home)
@@ -175,7 +175,7 @@ internal fun destinationForLandscapeShortcut(
     LandscapeShortcut.Cloud -> PhoneDestination(PhoneTab.Library, page = PhonePage.Cloud)
     LandscapeShortcut.Recents -> PhoneDestination(
         PhoneTab.Library,
-        page = if (hasRecents) PhonePage.OnlineHistory else PhonePage.History,
+        page = PhonePage.History,
     )
     LandscapeShortcut.Downloads -> PhoneDestination(PhoneTab.Library, page = PhonePage.Downloads)
     LandscapeShortcut.Collections -> PhoneDestination(
@@ -575,10 +575,11 @@ internal fun PhoneCoverFlowHost(
     }
 
     val enabledProviders = model.musicAccounts.providers
-    val cloudVisible = (displayedPage as? CoverFlowPage.Songs)?.destination?.page == PhonePage.Cloud
+    val cloudRoute = (displayedPage as? CoverFlowPage.Songs)?.destination?.takeIf { it.page == PhonePage.Cloud }
     val scriptClouds = enabledProviders.filter { PluginHub.supports(it, "coda.cloud@1", "getCloudTracks") }
         .associateWith { p ->
-            androidx.compose.runtime.key(p) { rememberScriptCloud(p, model.musicAccounts.generation(p), cloudVisible) }
+            androidx.compose.runtime.key(p) { rememberScriptCloud(p, model.musicAccounts.generation(p),
+                cloudRoute != null && (cloudRoute.platform == null || cloudRoute.platform == p)) }
         }
 
     // Ensure backing data is loaded for the active Cover Flow page.
@@ -597,7 +598,7 @@ internal fun PhoneCoverFlowHost(
                     PhonePage.PluginSongs, PhonePage.LikedSuggestions, PhonePage.SongSuggestions -> model.aggregateHome.loadAll()
                     PhonePage.LikedSongs -> likedPlaylists(model).forEach { model.loadCollection(it) }
                     PhonePage.OnlineHistory -> {
-                        enabledProviders.filter { it.hasOnlineHistory }.forEach { p ->
+                        enabledProviders.filter { it.hasOnlineHistory && (dest.platform == null || dest.platform == it) }.forEach { p ->
                             model.loadListening(ListeningPeriod.Recent, p)
                         }
                     }
@@ -608,23 +609,24 @@ internal fun PhoneCoverFlowHost(
         }
     }
 
+    val labels = androidx.compose.ui.platform.LocalResources.current
     fun resolveRow(targetPage: CoverFlowPage): CoverFlowResolvedRow = when (targetPage) {
         CoverFlowPage.Playlists -> {
             val playlists = model.allEnabledPlaylists()
             CoverFlowResolvedRow(
-                title = "音乐库",
+                title = labels.getString(R.string.nav_library),
                 items = CoverFlowItemBuilders.playlists(playlists),
                 loading = false,
-                emptyMessage = "暂无歌单",
+                emptyMessage = labels.getString(R.string.nav_no_playlists),
             )
         }
         CoverFlowPage.Albums -> {
             val collected = model.aggregateCollections.albums
             CoverFlowResolvedRow(
-                title = "我的收藏",
+                title = labels.getString(R.string.nav_all_saved),
                 items = CoverFlowItemBuilders.collectedAlbums(collected),
                 loading = model.aggregateCollections.isLoading && collected.isEmpty(),
-                emptyMessage = "暂无收藏的专辑",
+                emptyMessage = labels.getString(R.string.nav_no_saved_albums),
             )
         }
         is CoverFlowPage.Songs -> {
@@ -641,17 +643,17 @@ internal fun PhoneCoverFlowHost(
                         source = sourceId,
                     ),
                     loading = content.loading && content.tracks.isEmpty(),
-                    emptyMessage = "暂无歌曲",
+                    emptyMessage = labels.getString(R.string.nav_no_tracks),
                 )
             } else when (dest.page) {
                 PhonePage.LikedSongs -> {
                     val lists = likedPlaylists(model).map { model.collectionContent(it).tracks }
                     val tracks = mergeLikedTracks(lists)
                     CoverFlowResolvedRow(
-                        title = PhonePage.LikedSongs.title,
+                        title = labels.getString(R.string.nav_liked),
                         items = CoverFlowItemBuilders.songs(tracks),
                         loading = likedPlaylists(model).any { model.collectionContent(it).loading } && tracks.isEmpty(),
-                        emptyMessage = "还没有喜欢的歌曲",
+                        emptyMessage = labels.getString(R.string.nav_no_liked),
                     )
                 }
                 PhonePage.Daily, PhonePage.NewSongs, PhonePage.Regional, PhonePage.Trending,
@@ -671,66 +673,66 @@ internal fun PhoneCoverFlowHost(
                         title = home.songBlock(provider, dest.songSlot)?.title ?: page.titleFor(provider),
                         items = CoverFlowItemBuilders.songs(songs.tracks),
                         loading = songs.loading && songs.tracks.isEmpty(),
-                        emptyMessage = "暂无歌曲",
+                        emptyMessage = labels.getString(R.string.nav_no_tracks),
                     )
                 }
                 PhonePage.OnlineHistory -> {
-                    val recentProviders = enabledProviders.filter { it.hasOnlineHistory }
+                    val recentProviders = enabledProviders.filter { it.hasOnlineHistory && (dest.platform == null || dest.platform == it) }
                     val states = recentProviders.map { model.listeningContent(ListeningPeriod.Recent, it) }
-                    val tracks = states.flatMap { it.entries.map(ListeningEntry::track) }.distinctBy(Track::id)
+                    val tracks = recentSongs(states)
                     CoverFlowResolvedRow(
-                        title = PhonePage.OnlineHistory.title,
+                        title = labels.getString(R.string.nav_recents),
                         items = CoverFlowItemBuilders.songs(tracks),
                         loading = states.any { it.loading } && tracks.isEmpty(),
-                        emptyMessage = "暂无播放记录",
+                        emptyMessage = labels.getString(R.string.nav_recent_empty),
                     )
                 }
                 PhonePage.History -> CoverFlowResolvedRow(
-                    title = PhonePage.History.title,
+                    title = labels.getString(R.string.nav_recents),
                     items = CoverFlowItemBuilders.songs(model.history),
                     loading = false,
-                    emptyMessage = "暂无播放记录",
+                    emptyMessage = labels.getString(R.string.nav_recent_empty),
                 )
                 PhonePage.Cloud -> {
                     val tracks = buildList {
                         for (p in enabledProviders) {
-                            if (PluginHub.isScript(p)) addAll(scriptClouds[p]?.page?.files.orEmpty().mapNotNull { it.track })
+                            if (dest.platform == null || dest.platform == p) addAll(scriptClouds[p]?.page?.files.orEmpty().mapNotNull { it.track })
                         }
                     }
                     val loading = scriptClouds.values.any { it.busy }
                     CoverFlowResolvedRow(
-                        title = PhonePage.Cloud.title,
+                        title = labels.getString(R.string.nav_cloud_title),
                         items = CoverFlowItemBuilders.songs(tracks),
                         loading = loading && tracks.isEmpty(),
-                        emptyMessage = "云盘暂无歌曲",
+                        emptyMessage = labels.getString(R.string.nav_cloud_empty),
                     )
                 }
                 PhonePage.Downloads -> {
                     val tracks = downloads.map(OfflineAudioRecord::track)
                     CoverFlowResolvedRow(
-                        title = PhonePage.Downloads.title,
+                        title = labels.getString(R.string.nav_my_downloads),
                         items = CoverFlowItemBuilders.songs(tracks, downloads = downloads),
                         loading = false,
-                        emptyMessage = "暂无已下载歌曲",
+                        emptyMessage = labels.getString(R.string.nav_no_downloads),
                     )
                 }
                 PhonePage.Favorites -> CoverFlowResolvedRow(
-                    title = PhonePage.Favorites.title,
+                    title = labels.getString(R.string.media_favorites),
                     items = CoverFlowItemBuilders.songs(model.favorites),
                     loading = false,
-                    emptyMessage = "暂无收藏的歌曲",
+                    emptyMessage = labels.getString(R.string.nav_no_favorites),
                 )
                 PhonePage.Files -> CoverFlowResolvedRow(
-                    title = PhonePage.Files.title,
+                    title = labels.getString(R.string.nav_local_music),
                     items = CoverFlowItemBuilders.songs(localTracks),
                     loading = false,
-                    emptyMessage = "暂无本地歌曲",
+                    emptyMessage = labels.getString(R.string.nav_no_local),
                 )
                 else -> CoverFlowResolvedRow(
-                    title = dest.pageTitle ?: "音乐库",
+                    title = dest.pageTitle ?: labels.getString(R.string.nav_library),
                     items = emptyList(),
                     loading = false,
-                    emptyMessage = "暂无歌曲",
+                    emptyMessage = labels.getString(R.string.nav_no_tracks),
                 )
             }
         }
@@ -1241,12 +1243,13 @@ private fun LandscapeShortcutGroup(
     ) {
         shortcuts.forEach { item ->
             val isCurrent = item == current
+            val label = stringResource(item.title)
             val interaction = remember { MutableInteractionSource() }
             FloatingGlassSurface(
                 modifier = Modifier
                     .size(if (compact) 40.dp else 44.dp)
                     .semantics {
-                        contentDescription = item.title
+                        contentDescription = label
                         selected = isCurrent
                     }
                     .clickable(

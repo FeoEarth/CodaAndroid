@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package org.feoearth.coda
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -122,13 +123,13 @@ internal fun SongGroupActions(
     if (download && LocalPhoneTabVisible.current) BatchDownloadSheet(title, tracks, model.downloadManager,
         collectionId = owner) { download = false }
     DetailActionRow {
-        DetailPrimaryButton("播放", PlayerIcons.Play, Modifier.weight(1f), enabled = displayed.isNotEmpty()) {
+        DetailPrimaryButton(stringResource(R.string.media_play), PlayerIcons.Play, Modifier.weight(1f), enabled = displayed.isNotEmpty()) {
             model.play(displayed, 0)
         }
         Box {
-            DetailIconButton(PlayerIcons.More, "更多操作", glass = true) { menu.open() }
+            DetailIconButton(PlayerIcons.More, stringResource(R.string.nav_more_actions), glass = true) { menu.open() }
             SongMoreMenu(menu, order, hasTimes, change) {
-                CodaMenuItem("下载全部", PlayerIcons.Downloads, enabled = tracks.any(model::canDownload)) {
+                CodaMenuItem(stringResource(R.string.nav_download_all), PlayerIcons.Downloads, enabled = tracks.any(model::canDownload)) {
                     menu.dismiss()
                     download = true
                 }
