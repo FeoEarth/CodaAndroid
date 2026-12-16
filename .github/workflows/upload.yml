@@ -1,5 +1,5 @@
 name: Release
-run-name: "0.1.7"
+run-name: Release 0.1.7
 on:
   push:
     branches: [upload-v017-484892271]
