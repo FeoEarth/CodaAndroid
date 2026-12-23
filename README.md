@@ -155,9 +155,13 @@
 
 在应用设置中点按「查看完整免责声明」可重读条款。各功能的数据处理、授权范围和撤销方式见[隐私说明](PRIVACY.md)。
 
-## 致谢
+## 贡献者与致谢
 
 感谢 [Wow-CaiCai](https://github.com/Wow-CaiCai) 及 [Coda](https://github.com/Wow-CaiCai/Coda) 的所有贡献者。Android 版最初基于 [Coda v0.1.4](https://github.com/Wow-CaiCai/Coda/tree/6bcc56c13a02091a90ef7bd1dc4d9104855700cd) 移植，由 [FeoEarth](https://github.com/FeoEarth) 自 2026 年起开发和维护，与原项目的官方发行版无关。
+
+感谢提交代码、协助复现问题和参与测试的社区成员。
+
+- [Enzowang0220](https://github.com/Enzowang0220)：报告了跨平台曲目因歌名语言不同而无法匹配的问题，并在 [PR #3](https://github.com/FeoEarth/CodaAndroid/pull/3) 中提供了复现案例和修复提案。
 
 ## 第三方组件
 
