@@ -9,6 +9,12 @@ import android.net.NetworkCapabilities
 internal enum class PlaybackSourceMode(val wire: String, val label: String) {
     Automatic("automatic", "自动"), Official("official", "官方"), ThirdParty("third-party", "自定义");
 
+    fun allowsSource(custom: Boolean) = when (this) {
+        Automatic -> true
+        Official -> !custom
+        ThirdParty -> custom
+    }
+
     companion object {
         fun parse(value: String?): PlaybackSourceMode = when (value?.trim()?.lowercase()) {
             "official" -> Official

@@ -211,16 +211,23 @@ internal fun bestPlaybackSource(
     )
 }
 
+internal fun PlaybackSourceMode.allowsSelection(selection: PlaybackSelection): Boolean = when (selection) {
+    is PlaybackSelection.Platform -> allowsProvider(selection.provider)
+    is PlaybackSelection.Script -> allowsSource(custom = true)
+}
+
+// Local copies use a Platform selection even when the bytes were obtained through LX.
+internal fun PlaybackSourceMode.allowsOption(option: PlaybackSourceOption): Boolean =
+    if (option.localKey != null && (option.facts?.sourceId != null || option.facts?.scriptId != null))
+        allowsSource(custom = true)
+    else allowsSelection(option.selection)
+
 internal fun preferredPlaybackSource(
     options: List<PlaybackSourceOption>, preference: PlaybackPreference,
 ): PlaybackSourceOption? {
     fun quality(option: PlaybackSourceOption) = option.facts?.verifiedQuality ?: option.facts?.quality?.quality
     val candidates = options.filter { option ->
-        val modeAllows = when (val selection = option.selection) {
-            is PlaybackSelection.Platform -> preference.sourceMode.allowsProvider(selection.provider)
-            is PlaybackSelection.Script -> preference.sourceMode != PlaybackSourceMode.Official
-        }
-        modeAllows && option.state == PlaybackSourceState.Available && option.error == null &&
+        preference.sourceMode.allowsOption(option) && option.state == PlaybackSourceState.Available && option.error == null &&
             option.facts != null && audioRank(quality(option)) > 0
     }
     return candidates.minWithOrNull(

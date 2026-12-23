@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package org.feoearth.coda
 
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+
 internal enum class PlaybackAttempt { Official, Refresh, Custom, Plugin, Preview }
 
 internal fun Track.canMatchPlaybackSource() = localUri == null && !privateCloud && playbackProvider != null && duration > 0 && artist.isNotBlank() && title.isNotBlank()
@@ -18,8 +21,22 @@ internal data class StreamRecovery(
     // PlaybackOrigin includes the per-attempt request context. A replacement
     // gets a new context but must not get a new HTTP recovery budget.
     val pluginAddressRetried: Boolean = false,
+    // A previously observed platform asset is a first choice on a new playback
+    // occurrence. A user-selected resource, local file or LX token remains exact.
+    val allowSourceFallback: Boolean = false,
 ) {
     fun playbackPreferenceOr(fallback: PlaybackPreference): PlaybackPreference = playbackPreference ?: fallback
+
+    // A successfully reselected stream has its own identity on subsequent range opens.
+    val requiredTarget get() = target.takeUnless { allowSourceFallback }
+
+    /** A mode change starts a fresh source search, without resetting retry budgets. */
+    fun forMode(mode: PlaybackSourceMode): StreamRecovery {
+        if ((playbackPreference == null || playbackPreference.sourceMode == mode) &&
+            (target == null || mode.allowsSource(target.foreignTrack != null)) &&
+            (customTarget == null || mode != PlaybackSourceMode.Official)) return this
+        return copy(target = null, customTarget = null, playbackPreference = null, allowSourceFallback = false)
+    }
 
     fun afterPluginHttpFailure(stream: ResolvedPlayback, status: Int): RecoveryAction? {
         if (pluginAddressRetried || status !in setOf(403, 404, 408, 410, 416, 500, 502, 503, 504)) return null
@@ -33,12 +50,45 @@ internal data class StreamRecovery(
         val rejects = if (refreshAddress) prior else prior.without(stream.audio)
         val depleted = !refreshAddress && (rejects == prior || rejects.variants.size > 12 || origin.scriptId != null)
         if (depleted && origin in exhausted) return null
-        return RecoveryAction(copy(target = origin.takeUnless { depleted || origin.scriptId != null },
+        val retry = origin.takeUnless { depleted || origin.scriptId != null }
+        return RecoveryAction(copy(target = retry,
+            allowSourceFallback = retry?.resourceIdentity != null && !stream.manual && !stream.offline &&
+                !origin.local && !origin.resourceDiscovery && origin.requestedToken == null &&
+                stream.preference?.exact != true && origin.track.isPublicRecording(),
             customTarget = origin.takeIf { origin.scriptId != null && origin !in exhausted },
             rejected = rejected + (origin to rejects), refreshed = refreshed + origin,
             exhausted = if (depleted) exhausted + origin else exhausted,
             playbackPreference = stream.preference ?: playbackPreference), refreshAddress)
     }
+}
+
+/** First try to renew the same asset. Only a definitive miss can start another
+ * search. No speculative LX request is made while a renewal might succeed. */
+internal suspend fun PlaybackRouting.resolveReplacement(
+    track: Track, preference: PlaybackPreference, alternates: Boolean, aggregate: Boolean,
+    recovery: StreamRecovery?, requestContext: PlaybackRequestContext?, verification: AudioVerificationPolicy,
+): ResolvedPlayback {
+    val target = recovery?.target
+    val exhausted = recovery?.exhausted.orEmpty()
+    suspend fun search(retry: PlaybackOrigin?, excluded: Set<PlaybackOrigin>) = resolve(
+        track, preference, alternates, aggregatePlayback = aggregate,
+        retry = retry?.copy(requestedQuality = preference.quality),
+        rejected = recovery?.rejected.orEmpty(), exhausted = excluded,
+        requestContext = requestContext, verification = verification,
+    )
+    val miss = try {
+        return search(target, exhausted)
+    } catch (failure: PlaybackResolutionFailure) { failure }
+    if (target == null || !recovery.allowSourceFallback || preference.exact ||
+        miss.kind != PlaybackFailureKind.Unavailable || terminalRequestFailure(miss)) throw miss
+    currentCoroutineContext().ensureActive()
+    val replacement = try {
+        search(null, exhausted + target)
+    } catch (next: PlaybackResolutionFailure) {
+        throw PlaybackResolutionFailure(miss.failures + next.failures, miss.kinds + next.kinds,
+            miss.causes + next.causes, routeIssue = next.routeIssue, deferredProviders = next.deferredProviders)
+    }
+    return replacement.copy(previousFailures = miss.failures + replacement.previousFailures)
 }
 
 internal data class RecoveryAction(val state: StreamRecovery, val refreshAddress: Boolean)

@@ -185,7 +185,7 @@ internal fun spatialFallbackCacheQuery(
 }
 
 internal fun hasExactPlaybackResourceBinding(origin: PlaybackOrigin, recovery: StreamRecovery?): Boolean =
-    sequenceOf(origin, recovery?.target, recovery?.customTarget).filterNotNull().any {
+    sequenceOf(origin, recovery?.requiredTarget, recovery?.customTarget).filterNotNull().any {
         it.requestedToken != null || it.resourceIdentity != null || it.resourceDiscovery
     }
 
@@ -200,6 +200,9 @@ internal fun canAutomaticallyAdaptSpatialResource(
     stream: ResolvedPlayback,
     preference: PlaybackPreference,
 ): Boolean = !preference.exact && !hasExactPlaybackResourceBinding(stream.origin, null)
+
+internal fun PlaybackSourceMode.allowsStream(stream: ResolvedPlayback): Boolean =
+    allowsSource(stream.origin.scriptId != null || stream.audio.sourceId != null || stream.origin.foreignTrack != null)
 
 internal fun suppliedPlaybackMatchesRequest(
     supplied: ResolvedPlayback,
@@ -503,7 +506,7 @@ internal class PlaybackResourceResolver(
                     runCatching { Track.fromJson(JSONObject(encoded)) }.getOrNull()
                 }
                 val prior = recoveryFor(resourceId) ?: StreamRecovery()
-                val preference = prior.playbackPreferenceOr(playbackPreference())
+                val preference = playbackPreference()
                 val next = nextRecoveryAttempt(request.uri.playbackAttempt(), prior, error,
                     preference.sourceMode, track?.canPlayOfficialPreview() == true, track?.playbackProvider?.label)
                 val replacingStream = lookup(resourceId)?.let { prior.afterFailure(it, refresh = true) != null } == true
@@ -535,16 +538,25 @@ internal class PlaybackResourceResolver(
             return request
         }
         val track = document?.let { runCatching { Track.fromJson(it) }.getOrNull() } ?: throw TrackUnavailable()
-        val attempt = request.uri.playbackAttempt()
+        val livePreference = playbackPreference()
+        val mode = livePreference.sourceMode
+        val attempt = request.uri.playbackAttempt().let {
+            if (it == PlaybackAttempt.Custom && mode == PlaybackSourceMode.Official) PlaybackAttempt.Official else it
+        }
         val intent = playbackIntent(document?.string(PLAYBACK_INTENT))
         val resourceId = request.uri.getQueryParameter(RESOURCE_KEY)
-        val manual = synchronized(resolved) { prepared[resourceId]?.manual == true || resolved[resourceId]?.manual == true }
+        val manual = synchronized(resolved) {
+            val previous = resolved[resourceId]
+            // A byte offset belongs to the old stream. A different source
+            // needs the player's replacement item and time-based seek.
+            if (previous != null && request.position > 0 && !mode.allowsStream(previous) && intent != PlaybackIntent.Download)
+                throw TrackUnavailable("音源模式已更改，需要重新载入歌曲")
+            (prepared[resourceId] ?: previous)?.let { it.manual && mode.allowsStream(it) } == true
+        }
         val downloadOnly = intent == PlaybackIntent.Download && !manual
         val localAdaptationOnly = resourceId?.let { id -> synchronized(resolved) { id in localOnlyResourceIds } } == true
-        val livePreference = playbackPreference()
-        val recovery = resourceId?.let(recoveryFor)
-        val preference = if (manual) livePreference.copy(sourceMode = PlaybackSourceMode.Automatic)
-            else recovery?.playbackPreferenceOr(livePreference) ?: livePreference
+        val recovery = resourceId?.let(recoveryFor)?.forMode(mode)
+        val preference = recovery?.playbackPreferenceOr(livePreference) ?: livePreference
         val (quality, highest) = preference
         val outputSnapshot = PlaybackOutput.snapshot()
         val output = outputSnapshot.capabilities
@@ -581,14 +593,16 @@ internal class PlaybackResourceResolver(
             onRequestContext(requestContext)
         }
         val origin = recoveryOrigin.copy(
-            resourceIdentity = recoveryOrigin.resourceIdentity ?: recovery?.target?.resourceIdentity,
+            resourceIdentity = recoveryOrigin.resourceIdentity ?: recovery?.requiredTarget?.resourceIdentity,
             requestContext = requestContext ?: recoveryOrigin.requestContext,
         )
         // Ordinary playback, shuffle, automatic track changes and prefetch may hand an uninspected
         // resource to the player; downloads, pinned resources and best-source selection may not.
         val verification = audioVerificationPolicy(intent, preference, origin, recovery)
         val candidateSupplied = if (downloadOnly) null else synchronized(resolved) {
-            prepared[resourceId] ?: resolved[resourceId]?.takeIf { (it.manual || it.preference == preference) && it.hasCurrentAuthority() }
+            prepared[resourceId]?.takeIf(mode::allowsStream) ?: resolved[resourceId]?.takeIf {
+                mode.allowsStream(it) && (it.manual || it.preference == preference) && it.hasCurrentAuthority()
+            }
         }?.takeIf { it.stillServable(verification) }
         if (track.privateCloud && (track.cloudAccount == null || track.cloudAccount != originalAccount.id)) {
             throw TrackUnavailable("请切回此云盘文件所属账号")
@@ -792,12 +806,9 @@ internal class PlaybackResourceResolver(
                     aggregate = aggregate, priority = ResolutionPriority.Playback,
                     requestContext = requestContext, verification = verification)
             } else runBlocking(CodaLogger.context(CodaLogger.current())) {
-                routing.resolve(track, targetPreference,
+                routing.resolveReplacement(track, targetPreference,
                     intent != PlaybackIntent.Version && preferences.getBoolean("alternate-streams", true),
-                    aggregatePlayback = intent == PlaybackIntent.Aggregate,
-                    retry = recovery?.target?.copy(requestedQuality = targetPreference.quality),
-                    rejected = recovery?.rejected.orEmpty(), exhausted = recovery?.exhausted.orEmpty(),
-                    requestContext = requestContext, verification = verification)
+                    intent == PlaybackIntent.Aggregate, recovery, requestContext, verification)
             }
 
         fun online(): ResolvedPlayback {

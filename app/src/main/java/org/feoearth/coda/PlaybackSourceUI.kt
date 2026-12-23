@@ -26,11 +26,17 @@ internal fun PlaybackSourcePicker(model: CodaModel, track: Track, onDismiss: () 
     val accounts by PlaybackAccounts.updates.collectAsStateWithLifecycle()
     val scripts by controls.customSources.collectAsStateWithLifecycle()
     val grants by controls.grants.collectAsStateWithLifecycle()
+    val settings by controls.preferenceSettings.collectAsStateWithLifecycle()
     val list = rememberLazyListState()
     SettingsSheet(settingsBackground(false), atRoot = true, dismiss = onDismiss, title = "音源优选") { close ->
         key(plugins, accounts, scripts, grants, musicAccounts.directory.disabled) {
-            PlaybackPickerContent(controls, track, model.playbackQuality, musicAccounts, scripts, list,
-                qualitySettings = { PlaybackQualitySettings(model) }, onDismiss = close)
+            // Keep the unfiltered inventory for the mode switch. A mode change
+            // cancels old probes and discards their comparison results.
+            val inventory = remember { mutableStateOf<List<PlaybackSourceOption>?>(null) }
+            key(settings.sourceMode) {
+                PlaybackPickerContent(controls, track, model.playbackQuality, musicAccounts, scripts, settings, inventory, list,
+                    qualitySettings = { PlaybackQualitySettings(model) }, onDismiss = close)
+            }
         }
     }
 }
@@ -39,6 +45,7 @@ internal fun PlaybackSourcePicker(model: CodaModel, track: Track, onDismiss: () 
 private fun PlaybackPickerContent(
     controls: PlaybackSourceControls, track: Track, quality: PlaybackQualityState,
     musicAccounts: MusicAccounts, scripts: List<CustomAudioSource>,
+    settings: PlaybackPreferenceSettings, inventory: MutableState<List<PlaybackSourceOption>?>,
     list: androidx.compose.foundation.lazy.LazyListState, qualitySettings: @Composable () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -49,7 +56,6 @@ private fun PlaybackPickerContent(
     val profiles = remember(musicAccounts.saved) { musicAccounts.saved.filter { it.active }.associateBy { it.provider } }
     var loadedClaims by remember { mutableStateOf(emptySet<MusicProvider>()) }
     val report = rememberCodaToast()
-    val settings by controls.preferenceSettings.collectAsStateWithLifecycle()
     val generation = remember { nextPlaybackSourceQueryGeneration() }
     val coordinator = remember {
         PlaybackSourceQueryCoordinator(track, PlaybackSourceGeneration(track.id, generation.toInt()), generation) { request ->
@@ -72,7 +78,7 @@ private fun PlaybackPickerContent(
     val current = { row: PlaybackSourceOption -> row.matchesCurrentPlayback(actual) }
     val selectable = rows.filter { it.state != PlaybackSourceState.AuthorizationRequired }
     val selected = comparisonEntries(selectable, excluded)
-    val custom = rows.any { it.isCustomTier() && it.state != PlaybackSourceState.AuthorizationRequired }
+    val custom = inventory.value.orEmpty().any { it.isCustomTier() && it.state != PlaybackSourceState.AuthorizationRequired }
     val busy = quality.switching || choosing != null
     val loading = !failed && query == null || batch || snapshot.tree?.options().orEmpty().any { it.state == PlaybackSourceState.Loading }
     val best = bestPlaybackSource(local + selected, track, settings.preferSpatialAudio, actual)
@@ -89,13 +95,14 @@ private fun PlaybackPickerContent(
             coordinator.queryInitial(emptyList(), publish = publish)
             return@LaunchedEffect
         }
-        val inventory = controls.options(track, platforms = true, queryGeneration = generation)?.options
-        if (inventory == null) {
+        val available = inventory.value ?: controls.options(track, platforms = true, queryGeneration = generation)?.options
+        if (available == null) {
             failed = true
             return@LaunchedEffect
         }
-        local = inventory.filter { it.localKey != null }
-        val online = inventory.filter { it.localKey == null }
+        inventory.value = available
+        val (copies, online) = available.filter(settings.sourceMode::allowsOption).partition { it.localKey != null }
+        local = copies
         val initial = PlaybackSourceQueryTree.seed(PlaybackSourceGeneration(track.id, generation.toInt()), online,
             online.mapNotNull(::selectionPlatform).distinct())
         // The current stream is evidence even if the address has expired.
@@ -129,7 +136,7 @@ private fun PlaybackPickerContent(
         scope.launch(CodaLogger.context()) {
             try {
                 val target = PlaybackPreference(settings.active.quality, settings.active.highest,
-                    sourceMode = PlaybackSourceMode.Automatic, preferSpatialAudio = settings.preferSpatialAudio)
+                    sourceMode = settings.sourceMode, preferSpatialAudio = settings.preferSpatialAudio)
                 report(controls.switch(track, selection, target, network) ?: "歌曲或播放连接已变化")
             } finally {
                 choosing = null
@@ -151,7 +158,8 @@ private fun PlaybackPickerContent(
     }
     Column(Modifier.fillMaxSize()) {
         CenteredActionToolbar("音源优选", Modifier.fillMaxWidth().padding(horizontal = 12.dp), start = {
-            if (custom) TextButton(enabled = !busy && !loading && query?.canQueryRemaining(excluded) == true,
+            if (custom && settings.sourceMode != PlaybackSourceMode.Official)
+                TextButton(enabled = !busy && !loading && query?.canQueryRemaining(excluded) == true,
                 onClick = { compare(true) }) { Text("查询其余") }
         }, end = { TextButton(onClick = onDismiss) { Text("完成") } })
         LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp), state = list,

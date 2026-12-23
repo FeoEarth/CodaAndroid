@@ -28,11 +28,8 @@ internal fun pluginAudioKey(
 internal fun MusicProvider.foreignAudio(): Boolean = PluginHub.isScript(this) &&
     PluginHub.metadata(this, CAPABILITY)?.optBoolean("foreignSongs") == true
 
-internal fun PlaybackSourceMode.allowsProvider(provider: MusicProvider): Boolean = when (this) {
-    PlaybackSourceMode.Automatic -> true
-    PlaybackSourceMode.Official -> !provider.foreignAudio()
-    PlaybackSourceMode.ThirdParty -> provider.foreignAudio()
-}
+internal fun PlaybackSourceMode.allowsProvider(provider: MusicProvider): Boolean =
+    this == PlaybackSourceMode.Automatic || allowsSource(provider.foreignAudio())
 
 internal fun MusicProvider.providesAudio() = PluginHub.supports(this, "playback.audio@1", "getAudioSource")
 

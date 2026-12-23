@@ -255,22 +255,7 @@ internal object LyricMatching {
         val original = LyricTitle.of(track.title)
         val other = if (track.title == hit.title) original else LyricTitle.of(hit.title)
         if (!playback && original.versions != other.versions) return null
-        if (track.album != hit.album && "live" !in original.versions && (playback || track.album.isNotBlank() && hit.album.isNotBlank()) &&
-            liveAlbum.containsMatchIn(track.album) != liveAlbum.containsMatchIn(hit.album) &&
-            (validIsrc(track.isrc) == null || validIsrc(track.isrc) != validIsrc(hit.isrc))) return null
-        if (track.title != hit.title) {
-            fun master(title: String) = remaster.find(title)?.value?.filter(Char::isDigit)
-            if (master(track.title) != master(hit.title)) return null
-            if ("live" in original.versions && "live" in other.versions) {
-                fun detail(title: String): String? {
-                    val text = LyricTextIdentity.simplified(title)
-                    val label = venue.findAll(text).map { it.groupValues[1] }.firstOrNull(liveWords::containsMatchIn)
-                        ?: if (playback) liveSuffix.find(text)?.groupValues?.get(1) else null
-                    return label?.let { LyricTextIdentity.key(liveWords.replace(it, "")) }
-                }
-                if (detail(track.title) != detail(hit.title)) return null
-            }
-        }
+        if (!compatibleEdition(track, hit, original, other, playback)) return null
         if (playback) return match
         val delta = match.durationDifference
         if ("live" in original.versions && delta != null && delta > 1_000) return null
@@ -285,7 +270,33 @@ internal object LyricMatching {
         track: Track, hit: Track, aliases: Map<Long, List<String>> = emptyMap(), instrumental: Boolean? = null,
     ): LyricMatch? = evaluate(track,hit,aliases,instrumental,playback = false)
 
-    private class Credits(val total: Int, val agreed: Int, val lead: Boolean, val extras: Int)
+    // A translated title must pass the same edition checks as a named recording.
+    fun compatibleEdition(
+        track: Track, hit: Track, original: LyricTitle, other: LyricTitle, playback: Boolean,
+    ): Boolean {
+        if (track.album != hit.album && "live" !in original.versions &&
+            (playback || track.album.isNotBlank() && hit.album.isNotBlank()) &&
+            liveAlbum.containsMatchIn(track.album) != liveAlbum.containsMatchIn(hit.album) &&
+            (validIsrc(track.isrc) == null || validIsrc(track.isrc) != validIsrc(hit.isrc))) return false
+        if (track.title == hit.title) return true
+        fun master(title: String) = remaster.find(title)?.value?.filter(Char::isDigit)
+        if (master(track.title) != master(hit.title)) return false
+        return "live" !in original.versions || "live" !in other.versions ||
+            liveDetail(track.title, playback) == liveDetail(hit.title, playback)
+    }
+
+    private fun liveDetail(title: String, playback: Boolean): String? {
+        val text = LyricTextIdentity.simplified(title)
+        val label = venue.findAll(text).map { it.groupValues[1] }.firstOrNull(liveWords::containsMatchIn)
+            ?: if (playback) liveSuffix.find(text)?.groupValues?.get(1) else null
+        return label?.let { LyricTextIdentity.key(liveWords.replace(it, "")) }
+    }
+
+    fun conflictingCredits(track: Track, hit: Track) = compareCredits(track, hit, emptyMap()).conflicting
+
+    private class Credits(val total: Int, val agreed: Int, val lead: Boolean, val extras: Int) {
+        val conflicting get() = agreed < total && extras > 0
+    }
     private val sameArtist = Credits(1, 1, lead = true, extras = 0)
 
     private fun compareCredits(track: Track, hit: Track, aliases: Map<Long, List<String>>): Credits {
@@ -402,7 +413,7 @@ internal object LyricMatching {
         val extras = credits.extras
         // A different featured singer is not an omitted credit, even when
         // both songs belong to the same album and have the same duration.
-        if (playback && agreement < credits.total && extras > 0) return null
+        if (playback && credits.conflicting) return null
         if (playback && bothAlbums && !sameAlbum && !sameRecording && (agreement < credits.total || extras > 0)) return null
         if (credits.total > 1 && agreement == 1 && extras > 0 && !sameAlbum) return null
         score += 30.0 * agreement / credits.total - minOf(8, extras * 4)

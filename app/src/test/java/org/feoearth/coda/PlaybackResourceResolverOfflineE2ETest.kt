@@ -616,14 +616,11 @@ class PlaybackResourceResolverOfflineE2ETest {
         assertFalse(store.verifyIntegrity(OfflineScope.CUSTOM_SOURCE, track.id, deepHash = true))
     }
 
-    @Test
-    fun offlineSpatialAdaptationUsesVerifiedLocalCandidateWithoutNetworkAndKeepsCurrentLeaseWhenNone() {
-        val context = RuntimeEnvironment.getApplication()
-        val lx = LxSource.obtain(context)
-        val sourceId = "spatial-offline-${UUID.randomUUID()}"
+    private fun installTestSource(lx: LxSource): CustomAudioSource {
+        val sourceId = "resolver-${UUID.randomUUID()}"
         val script = """
             /*
-            @name Offline spatial adaptation fixture $sourceId
+            @name Resolver fixture $sourceId
             @version 1
             */
             lx.on(lx.EVENT_NAMES.request, () => { throw new Error('unexpected online request') })
@@ -639,7 +636,77 @@ class PlaybackResourceResolverOfflineE2ETest {
                 lx.sources.first { rows -> rows.any { it.id == imported.id && "tx" in it.capabilities } }
             }
         }
-        val source = requireNotNull(lx.find(imported.id))
+        return requireNotNull(lx.find(imported.id))
+    }
+
+    @Test fun renewedUrlWithDifferentIdentityFallsBackOnceAndRangeReopensUseTheNewResource() =
+        resolveWithPriorPlatform(PlaybackSourceMode.Automatic, prepared = false)
+
+    @Test fun customModeIgnoresPreviousManualPlatformSelection() =
+        resolveWithPriorPlatform(PlaybackSourceMode.ThirdParty, prepared = true)
+
+    @Test fun customModeOverridesAutomaticRecoverySnapshotBeforeContactingPlatform() =
+        resolveWithPriorPlatform(PlaybackSourceMode.ThirdParty, prepared = false)
+
+    private fun resolveWithPriorPlatform(mode: PlaybackSourceMode, prepared: Boolean) {
+        val context = RuntimeEnvironment.getApplication()
+        val lx = LxSource.obtain(context)
+        val source = installTestSource(lx)
+        val revision = requireNotNull(lx.sourceRevision(source.id))
+        val track = Track("123", "测试歌曲", "测试歌手", duration = 240_000)
+        val id = UUID.randomUUID().toString()
+        val slot = UUID.randomUUID().toString()
+        val priorPreference = PlaybackPreference(AudioQuality.HiRes, highest = false)
+        val audio = OfficialAudio(URI("https://media.example.org/song?signature=old"), AudioQuality.HiRes,
+            verification = AudioVerification.Verified, durationMs = track.duration,
+            specification = AudioSpecification("audio/flac", 96_000, 24, 2))
+        val previous = ResolvedPlayback(PlaybackOrigin(track, resourceIdentity = audioResourceIdentity(audio)),
+            audio, preference = priorPreference, manual = prepared)
+        val recovery = if (prepared) null else requireNotNull(StreamRecovery().afterFailure(previous, refresh = true)).state
+        val calls = CopyOnWriteArrayList<PlaybackOrigin>()
+        val routing = fixtureRouting({ listOf(MusicProvider.Netease) }, { true }, { listOf(source) }) { origin, pref, _ ->
+            calls += origin
+            val resource = if (origin.scriptId == null) audio.copy(url = URI("https://media.example.org/song?signature=new"))
+            else audio.copy(url = URI(MEDIA_URL), sourceId = source.id, sourceRevision = revision,
+                sourcePlatform = "tx", matchedTrackId = "qq:123", requestedToken = "flac24bit")
+            ResolvedPlayback(origin, resource, preference = pref)
+        }
+        val scheduler = PlaybackResolutionScheduler(routing, customSources = { listOf(source) }, sourceRevision = lx::sourceRevision)
+        val resolver = PlaybackResourceResolver(
+            context, context.getSharedPreferences("recovery-$id", Context.MODE_PRIVATE), StreamingAudioCache.obtain(context),
+            QishuiAudioCache(context.cacheDir), lx, routing, { priorPreference.copy(sourceMode = mode) }, { recovery },
+            scheduler = scheduler,
+        )
+        try {
+            if (prepared) resolver.prepare(id, previous)
+            val attempt = if (prepared) PlaybackAttempt.Official else PlaybackAttempt.Refresh
+            val request = DataSpec.Builder().setUri(Uri.Builder().scheme("coda-platform").authority("song")
+                .appendPath(id).appendQueryParameter(RESOURCE_KEY, id)
+                .appendQueryParameter("coda-attempt", attempt.name).build())
+                .setKey(track.toJson().put(RESOURCE_KEY, id).put(QUEUE_SLOT_KEY, slot).toString()).build()
+            assertEquals(MEDIA_URL, resolver.resolve(request).uri.toString())
+            val result = requireNotNull(resolver.lookup(id))
+            assertEquals(source.id, result.origin.scriptId)
+            assertEquals(mode, result.preference?.sourceMode)
+            assertEquals(slot, result.origin.requestContext?.queueSlotId)
+            assertEquals(audioResourceIdentity(result.audio), result.origin.resourceIdentity)
+            assertEquals(MEDIA_URL, resolver.resolve(request.subrange(128)).uri.toString())
+            assertEquals(if (mode == PlaybackSourceMode.ThirdParty) listOf(source.id) else listOf(null, source.id),
+                calls.map { it.scriptId })
+            assertNull(calls.last().resourceIdentity)
+            if (mode == PlaybackSourceMode.Automatic) assertEquals(previous.origin.resourceIdentity, calls.first().resourceIdentity)
+        } finally {
+            resolver.close()
+            scheduler.close()
+            lx.remove(source.id)
+        }
+    }
+
+    @Test
+    fun offlineSpatialAdaptationUsesVerifiedLocalCandidateWithoutNetworkAndKeepsCurrentLeaseWhenNone() {
+        val context = RuntimeEnvironment.getApplication()
+        val lx = LxSource.obtain(context)
+        val source = installTestSource(lx)
         val revision = requireNotNull(lx.sourceRevision(source.id))
         val bytes = requireNotNull(javaClass.getResourceAsStream(FIXTURE_RESOURCE)).use { it.readBytes() }
         val specification = requireNotNull(AudioHeader.specification(bytes))

@@ -66,6 +66,27 @@ class PlaybackRoutingTest {
         )
     }
 
+    @Test fun translatedTitlesResolveThroughPlaybackWithoutPopulatingTheLibraryIndex() = runBlocking {
+        val original = Track("spotify:unknown-planet", "Unknown Planet", "IU", "Unknown Planet", duration = 225_000)
+        val korean = Track("456", "이 별로부터", "IU", original.album, duration = 225_800)
+        val versions = PlaybackVersionIndex()
+        val queries = mutableListOf<String>()
+        val routing = fixtureRouting(
+            platformOrder = { listOf(MusicProvider.Netease) },
+            usable = { true },
+            versions = versions,
+            lookup = { _, query ->
+                kotlinx.coroutines.yield()
+                queries += query
+                if (query == "IU") listOf(korean) else emptyList()
+            },
+            stream = { _, _, _ -> error("metadata lookup only") },
+        )
+        assertSame(korean, routing.version(original, MusicProvider.Netease, forPlayback = true))
+        assertEquals(listOf("Unknown Planet IU", "Unknown Planet", "IU"), queries)
+        assertNull(versions.version(original, MusicProvider.Netease))
+    }
+
     @Test fun ordinaryPlaybackFallsBackToAnEnabledCustomSourceAfterOfficialFailure() = runBlocking {
         val seen = CopyOnWriteArrayList<PlaybackOrigin>()
         val routing = fixtureRouting(

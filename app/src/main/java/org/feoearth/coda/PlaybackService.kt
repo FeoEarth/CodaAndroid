@@ -1627,13 +1627,13 @@ class PlaybackService : MediaLibraryService() {
     private fun switchQuality(args: Bundle, selection: PlaybackSelection? = null,
         allowUnpinnedCustom: Boolean = false, requestContext: PlaybackRequestContext? = null): ListenableFuture<SessionResult> {
         val currentPreference = playbackPreference().withCommandOverrides(
-            if (selection != null) PlaybackSourceMode.Automatic.wire else args.getString("source-mode"),
+            if (selection == null) args.getString("source-mode") else null,
             args.getBoolean("prefer-spatial").takeIf { args.containsKey("prefer-spatial") },
         )
         val customPin = (selection as? PlaybackSelection.Script)?.let(CustomSourcePin::from)
-        if (selection is PlaybackSelection.Script && currentPreference.sourceMode == PlaybackSourceMode.Official ||
-            selection is PlaybackSelection.Platform && !currentPreference.sourceMode.allowsProvider(selection.provider)) {
-            return Futures.immediateFuture(qualityResult("所選音源不符合目前的來源模式，請先調整模式"))
+        val localKey = (selection as? PlaybackSelection.Platform)?.localKey
+        if (selection != null && localKey == null && !currentPreference.sourceMode.allowsSelection(selection)) {
+            return Futures.immediateFuture(qualityResult("所选音源不符合当前音源模式，请先调整模式"))
         }
         if (selection is PlaybackSelection.Script && customPin == null &&
             !(allowUnpinnedCustom && selection.token == null)) {
@@ -1643,7 +1643,6 @@ class PlaybackService : MediaLibraryService() {
         if (oldItem.playbackIntent() == PlaybackIntent.Download && selection == null)
             return Futures.immediateFuture(qualityResult())
         if (sourceSwitch.active) return Futures.immediateFuture(qualityResult("正在切换播放来源"))
-        val localKey = (selection as? PlaybackSelection.Platform)?.localKey
         val itemId = oldItem.playbackResourceId() ?: return Futures.immediateFuture(qualityResult())
         if (args.getString("item") != itemId) return Futures.immediateFuture(qualityResult())
         val track = oldItem.track() ?: return Futures.immediateFuture(qualityResult())
@@ -1749,9 +1748,10 @@ class PlaybackService : MediaLibraryService() {
                         preference.sourceMode == PlaybackSourceMode.ThirdParty -> routing.resolve(track, preference,
                             alternates = library.preferences.getBoolean("alternate-streams", true),
                             requestContext = context)
+                        // A quality change asks for new bytes, not the old asset's signed URL.
                         preference.sourceMode == PlaybackSourceMode.Automatic -> routing.resolve(track, preference,
                             alternates = library.preferences.getBoolean("alternate-streams", true),
-                            retry = origin, rejected = mapOf(origin to rejected), requestContext = context)
+                            retry = origin.copy(resourceIdentity = null), rejected = mapOf(origin to rejected), requestContext = context)
                         else -> routing.official(track, target, preference, rejected, pinned = origin.track,
                             requestContext = context)
                     }
@@ -1759,6 +1759,7 @@ class PlaybackService : MediaLibraryService() {
             if (exact != null && !exact.fulfilledBy(resource.audio.quality)) throw TrackUnavailable("该音质已不可用")
             resource
         }, validate = { stream ->
+            if (!playbackPreference().sourceMode.allowsStream(stream)) throw TrackUnavailable("所选音源不符合当前音源模式")
             resources.validate(stream)
             if (revision != null && selectedProvider != null &&
                 !revision.acceptsResolution(selectedProvider, PlaybackStreams.accountRevision(selectedProvider))) {
@@ -1812,10 +1813,12 @@ class PlaybackService : MediaLibraryService() {
             args.getBoolean("detailed"), requestQuality, args.getLong("query-generation"))
         val probe = playbackScope.launch(CodaLogger.context(PlaybackSourceTraces.trace(queryKey)), start = CoroutineStart.LAZY) {
             try {
-                val activePreference = playbackPreference().copy(sourceMode = PlaybackSourceMode.Automatic)
+                val activePreference = playbackPreference()
                 val stream = resources.lookup(id)
                 val queryResponse = if (args.getBoolean("platforms")) {
                     PlaybackSourceQueryResponse(picker.inventory(track))
+                } else if (detail != null && !activePreference.sourceMode.allowsSelection(detail)) {
+                    PlaybackSourceQueryResponse(emptyList())
                 } else {
                     val grant = officialGrant(track, stream)
                     val preference = requestQuality?.let { activePreference.copy(quality = it, highest = false,
@@ -1961,7 +1964,7 @@ class PlaybackService : MediaLibraryService() {
         val reason = error.takeIf { it.type == ExoPlaybackException.TYPE_SOURCE }?.sourceException
         val kind = classifyPlaybackFailure(reason)
         val next = nextRecoveryAttempt(uri.playbackAttempt(), prior, reason,
-            prior.playbackPreferenceOr(playbackPreference()).sourceMode, track.canPlayOfficialPreview(),
+            playbackPreference().sourceMode, track.canPlayOfficialPreview(),
             track.playbackProvider?.label) ?: return
         val state = if (kind.transient && next != PlaybackAttempt.Preview)
             prior.copy(transientRetries = prior.transientRetries + 1)
