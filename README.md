@@ -11,7 +11,7 @@
 
 <p align="center">
   <strong><a href="https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.7/Coda-Android-v0.1.7-14.apk">下载 0.1.7 正式版 APK（构建 14）</a></strong>
-  · <a href="https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.8-beta.2/Coda-Android-v0.1.8-beta.2-19.apk">试用 0.1.8 Beta 2（构建 19）</a>
+  · <a href="https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.8-beta.3/Coda-Android-v0.1.8-beta.3-20.apk">试用 0.1.8 Beta 3（构建 20）</a>
   · <a href="https://github.com/FeoEarth/CodaAndroid/releases">全部版本</a>
   · <a href="PRIVACY.md">隐私说明</a>
   · <a href="NOTICE.md">版权与许可</a>
@@ -36,20 +36,17 @@
 | [0.1.7 正式版](https://github.com/FeoEarth/CodaAndroid/releases/tag/v0.1.7) | 14 | [源码 ZIP](https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.7/Coda-Android-v0.1.7-14-source.zip) | [SHA256SUMS](https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.7/SHA256SUMS) |
 | [0.1.8 Beta 1](https://github.com/FeoEarth/CodaAndroid/releases/tag/v0.1.8-beta.1) | 17 | [源码 ZIP](https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.8-beta.1/Coda-Android-v0.1.8-beta.1-17-source.zip) | [SHA256SUMS](https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.8-beta.1/SHA256SUMS) |
 | [0.1.8 Beta 2](https://github.com/FeoEarth/CodaAndroid/releases/tag/v0.1.8-beta.2) | 19 | [源码 ZIP](https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.8-beta.2/Coda-Android-v0.1.8-beta.2-19-source.zip) | [SHA256SUMS](https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.8-beta.2/SHA256SUMS) |
+| [0.1.8 Beta 3](https://github.com/FeoEarth/CodaAndroid/releases/tag/v0.1.8-beta.3) | 20 | [源码 ZIP](https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.8-beta.3/Coda-Android-v0.1.8-beta.3-20-source.zip) | [SHA256SUMS](https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.8-beta.3/SHA256SUMS) |
 
 将三个文件保存到同一目录。在 Linux 运行 `sha256sum -c SHA256SUMS`，在 macOS 运行 `shasum -a 256 -c SHA256SUMS`。在 Windows PowerShell 运行 `Get-FileHash -Path *.apk, *-source.zip -Algorithm SHA256`，将输出与校验文件比对。只下载 APK 时，可单独比对发布说明中的 SHA-256。校验不符时请勿安装。
 
 </details>
 
-## 0.1.8 Beta 2 的变化
+## 0.1.8 Beta 3 的变化
 
-- **页面与控件**　卡片轻按、列表高亮、收藏和设置切换有了更清晰的反馈。横屏快捷栏按下即可预览，松手时按最终落点选中。纵向滑动底栏时不再误切页面。
-- **播放器**　保留原有展开与收起动画。切换歌词、评论、队列和收藏时，底部工具栏保持原位。迷你播放器和全屏播放器的缓冲提示同步，短暂缓冲时歌词控件保持隐藏状态。
-- **透明代理**　路由器使用透明代理时，HTTPS 请求可以经当前 Wi-Fi 或有线网络的默认网关连接。双栈答复中的本地 IPv6 地址不再干扰 IPv4 Fake-IP 校验。保留「自动」即可，无需开启本地网络权限。[网络说明](docs/plugin-network.md#vpn-与-fake-ip) · [#2](https://github.com/FeoEarth/CodaAndroid/issues/2)
-- **桌面小组件**　封面、播放键和背景会按屏幕密度绘制。新增黑胶唱片样式，长歌名会自动缩小。标准和大型布局可显示播放时间，大型布局还可显示专辑和总时长。已有小组件保留原来的设置，可在[小组件配置](DEVICE-INTEGRATION.md#桌面小组件)中打开新增项目。
-- **桌面歌词**　切歌、等待歌词、前奏和间奏时显示歌名，歌词就绪后在原处接续。在「设置 → 歌词」可预览并调整自适应字号，所选字号是上限。[查看使用说明](DEVICE-INTEGRATION.md#桌面歌词)
-- **听歌报告**　刷新期间保留当前报告和选中的图表时段。切换统计周期或设备时，等新数据就绪再更新，减少页面和封面的闪跳。
-- **播放与曲库**　优化长队列的恢复和拖动排序、跨平台搜索、下载列表浏览以及封面加载。
+- **播放回退与音源模式**　自动播放的音频链接失效或签名变更时，会先复核原资源，不可用后按当前音源模式排除失败来源并回退到可用整曲（含自定义音源）。手动选源记录和旧设置不再覆盖当前「自动 / 官方 / 自定义」模式，切换模式时「音源优选」面板同步过滤候选并重新查询。[#5](https://github.com/FeoEarth/CodaAndroid/issues/5)
+- **跨语言曲目匹配**　同一首歌曲在不同平台以不同文字登记歌名且常规标题搜索未命中时，补充按主唱和专辑检索。仅在主唱、专辑、时长、版本标签（重制、现场、场地与合唱）及 ISRC 均无冲突且候选唯一时采用。[#3](https://github.com/FeoEarth/CodaAndroid/pull/3)
+- **社区与构建**　新增[贡献者与致谢](CONTRIBUTORS.md)，完善 CI 中的 Android SDK 工具链配置。[#4](https://github.com/FeoEarth/CodaAndroid/pull/4) · [#6](https://github.com/FeoEarth/CodaAndroid/pull/6)
 
 ## 快速上手
 
