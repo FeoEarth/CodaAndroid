@@ -9,13 +9,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeout
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URI
 import java.net.URLEncoder
+import java.util.concurrent.TimeUnit
 
 /** The original names remain the on-disk values for the five built-in sources. */
 class LyricSource private constructor(
@@ -62,8 +63,21 @@ internal interface LyricGateway {
     suspend fun artistAliases(provider: MusicProvider, id: Long, remoteId: String?): List<String>
 }
 
-internal class ProviderLyricGateway(val amll: AmllLyrics? = null) : LyricGateway {
-    private companion object { val calls = Semaphore(3) }
+internal class ProviderLyricGateway(
+    val amll: AmllLyrics? = null,
+    private val lrclibClient: OkHttpClient? = null,
+) : LyricGateway {
+    private companion object {
+        val calls = Semaphore(3)
+        val defaultLrclibClient: OkHttpClient by lazy {
+            SharedHttp.base.newBuilder()
+                .connectTimeout(5, TimeUnit.SECONDS)
+                .readTimeout(5, TimeUnit.SECONDS)
+                .followRedirects(false)
+                .followSslRedirects(false)
+                .build()
+        }
+    }
 
     override suspend fun search(source: LyricSource, keyword: String): List<LyricHit> {
         if (source == LyricSource.Amll) return amll?.search(keyword).orEmpty()
@@ -111,7 +125,7 @@ internal class ProviderLyricGateway(val amll: AmllLyrics? = null) : LyricGateway
 
     private suspend fun <T> call(block: () -> T): T = calls.withPermit {
         withTimeout(12_000) {
-            // Interrupt alone cannot unblock some HttpURLConnection reads. Close
+            // Interrupt alone cannot unblock some blocking reads. Cancel
             // the active call when the provider loses its last observer.
             val signal = LxRequestCancellation()
             val watcher = launch(start = CoroutineStart.UNDISPATCHED) {
@@ -143,22 +157,24 @@ internal class ProviderLyricGateway(val amll: AmllLyrics? = null) : LyricGateway
     }
 
     private fun requestLrclib(path: String): String {
-        val connection = URI("https://lrclib.net/api/$path").toURL().openConnection() as HttpURLConnection
-        val detach = LxRequestCancellation.track { connection.disconnect() }
+        val request = Request.Builder()
+            .url("https://lrclib.net/api/$path")
+            .header("User-Agent", "Coda Android ($androidRepository)")
+            .build()
+        val call = (lrclibClient ?: defaultLrclibClient).newCall(request)
+        val detach = LxRequestCancellation.track { call.cancel() }
         try {
-            connection.connectTimeout = 5_000
-            connection.readTimeout = 5_000
-            connection.instanceFollowRedirects = false
-            connection.setRequestProperty("User-Agent", "Coda Android ($androidRepository)")
-            val status = connection.responseCode
-            if (status == 404) return if (path.startsWith("search")) "[]" else "{}"
-            if (status == 429) throw MusicRateLimit(connection.getHeaderField("Retry-After"))
-            if (status in 400..499) throw LyricException(LyricFailure.Rejected)
-            if (status != 200) throw IOException("LRCLIB 暂时不可用")
-            return connection.inputStream.use { readLyricBytes(it, 1_048_576).toString(Charsets.UTF_8) }
+            call.execute().use { response ->
+                val status = response.code
+                if (status == 404) return if (path.startsWith("search")) "[]" else "{}"
+                if (status == 429) throw MusicRateLimit(response.header("Retry-After"))
+                if (status in 400..499) throw LyricException(LyricFailure.Rejected)
+                if (status != 200) throw IOException("LRCLIB 暂时不可用")
+                val body = response.body ?: throw IOException("LRCLIB 暂时不可用")
+                return body.byteStream().use { readLyricBytes(it, 1_048_576).toString(Charsets.UTF_8) }
+            }
         } finally {
             detach()
-            connection.disconnect()
         }
     }
 }

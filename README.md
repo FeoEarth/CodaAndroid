@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.7/Coda-Android-v0.1.7-14.apk">下载 0.1.7 正式版 APK（构建 14）</a></strong>
+  <strong><a href="https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.7/Coda-Android-v0.1.7-15.apk">下载 0.1.7 正式版 APK（构建 15）</a></strong>
   · <a href="https://github.com/FeoEarth/CodaAndroid/releases/latest">最新版本</a>
   · <a href="PRIVACY.md">隐私说明</a>
   · <a href="NOTICE.md">版权与许可</a>
@@ -22,30 +22,31 @@
 支持 **Android 8.0 及以上**，推荐 Android 13 及以上。手机和平板使用同一个 APK，包含 arm64-v8a、armeabi-v7a、x86 和 x86_64 四种架构。
 
 - **首次安装**　下载上方 APK，在设备上打开文件并按系统提示安装。播放本地音乐无需账号或插件。
-- **从 0.1.7 构建 12 或 Beta 4 升级**　下载新版 APK 后可直接覆盖安装，建议先备份重要数据。若系统提示签名冲突，请先核对安装来源，卸载会清除应用数据。
+- **从 0.1.7 构建 14 / 12 或 Beta 4 升级**　下载新版 APK 后可直接覆盖安装，建议先备份重要数据。若系统提示签名冲突，请先核对安装来源，卸载会清除应用数据。
 - **获取更新**　正式版可在「设置 → 关于」手动检查更新或关闭启动检查。应用按构建号判断升级，同一版本名也可收到更新。点「查看」打开对应的 [Releases](https://github.com/FeoEarth/CodaAndroid/releases) 页面，自行确认下载和安装。
 
 <details>
 <summary>核对 0.1.7 安装包和文件完整性</summary>
 
-包名为 `app.coda.android`，内部版本号（versionCode）为 `14`。将[对应源码](https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.7/Coda-Android-v0.1.7-14-source.zip)和 [SHA256SUMS](https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.7/SHA256SUMS) 下载到 APK 所在目录，再运行对应命令。只下载 APK 时，可直接将文件的 SHA-256 与发布说明比对。
+包名为 `app.coda.android`，内部版本号（versionCode）为 `15`。将[对应源码](https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.7/Coda-Android-v0.1.7-15-source.zip)和 [SHA256SUMS](https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.7/SHA256SUMS) 下载到 APK 所在目录，再运行对应命令。只下载 APK 时，可直接将文件的 SHA-256 与发布说明比对。
 
 | 系统 | 校验命令 |
 | --- | --- |
 | Linux | `sha256sum -c SHA256SUMS` |
 | macOS | `shasum -a 256 -c SHA256SUMS` |
-| Windows PowerShell | `Get-FileHash .\Coda-Android-v0.1.7-14.apk -Algorithm SHA256` |
+| Windows PowerShell | `Get-FileHash .\Coda-Android-v0.1.7-15.apk -Algorithm SHA256` |
 
 Windows 用户请将输出与校验文件中的 SHA-256 比对。校验不符时请勿安装。签名证书指纹见 [0.1.7 发布说明](https://github.com/FeoEarth/CodaAndroid/releases/tag/v0.1.7)。
 
 </details>
 
-## 0.1.7 构建 14 的变化
+## 0.1.7 构建 15 的变化
 
-- 喜欢歌单按平台详情顺序播放。分页、迁移及收藏状态以实际返回的曲目为准。
-- 跨平台取源会比对录音版本、艺人、时长和 ISRC，减少现场版、伴奏或翻唱误匹配。
-- 改进扫码二次验证、短信区号处理、输入法选词和搜索体验。
-- 修复桌面快捷方式与 Android Auto 封面的应用定位。更新检查与插件、iCloud Drive 模块相互独立。
+- 升级 OkHttp 至 4.12.1，并在音源直连 TLS 握手与 LRCLIB 歌词请求中统一拦截受影响的 eMudhra（emSign）中间证书（CVE-2026-111943），不依赖 Google Play 服务。
+- 升级 Bouncy Castle 至 1.87、Apache HttpCore5 至 5.4.4，修复多项密码学、ASN.1 与 HTTP/1.1 解析安全问题。
+- 在内置 QuickJS 2026-06-04 上回移植 7 项上游安全与中断稳定性修复，涵盖 OOM 错误栈引用、Atomics 越界泄漏、字节码整数溢出、深层绑定/迭代器栈溢出保护以及数组高耗时方法中断轮询。
+- 应用内更新检查与发行校验开始支持 `x.y.z.p` 四段版本号。
+- 保留 0.1.7 构建 14 的全部功能，不引入 0.1.8 实验性改动。
 
 ## 快速上手
 

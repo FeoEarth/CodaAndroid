@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package org.feoearth.coda
 
+import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
+import java.io.IOException
 
 class LyricResponseTest {
     private val rows = (0..4).map { i -> "[00:0${i + 1}]样例$i" }
@@ -40,6 +46,42 @@ class LyricResponseTest {
         assertEquals("正文", gateway.lrclibRow(row)!!.payload!!.original)
         row.put("syncedLyrics", "[00:03]下一句")
         assertEquals("[00:03]下一句", gateway.lrclibRow(row)!!.payload!!.original)
+    }
+
+    @Test fun lrclibUsesOkHttpClientAndPreservesStatusHandling() {
+        runBlocking {
+            fun gatewayFor(code: Int, body: String, retryAfter: String? = null): ProviderLyricGateway {
+                val client = OkHttpClient.Builder().followRedirects(false).addInterceptor { chain ->
+                    val request = chain.request()
+                    assertEquals("https", request.url.scheme)
+                    assertEquals("lrclib.net", request.url.host)
+                    assertEquals("Coda Android ($androidRepository)", request.header("User-Agent"))
+                    Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(code).message("test")
+                        .apply { if (retryAfter != null) header("Retry-After", retryAfter) }
+                        .body(body.toResponseBody()).build()
+                }.build()
+                return ProviderLyricGateway(lrclibClient = client)
+            }
+
+            val ok = """[{"id":42,"trackName":"Song","artistName":"Artist","duration":120.0,"plainLyrics":"Hello"}]"""
+            val hits = gatewayFor(200, ok).search(LyricSource.Lrclib, "Song")
+            assertEquals(1, hits.size)
+            assertEquals("lrclib:42", hits.single().recording.id)
+            assertEquals("Hello", hits.single().payload!!.original)
+
+            assertTrue(gatewayFor(404, "").search(LyricSource.Lrclib, "Missing").isEmpty())
+            val rateLimited = assertThrows(MusicRateLimit::class.java) {
+                runBlocking { gatewayFor(429, "", retryAfter = "90").search(LyricSource.Lrclib, "Busy") }
+            }
+            assertEquals(90_000L, rateLimited.waitMs)
+            val rejected = assertThrows(LyricException::class.java) {
+                runBlocking { gatewayFor(400, "").search(LyricSource.Lrclib, "Bad") }
+            }
+            assertEquals(LyricFailure.Rejected, rejected.failure)
+            assertThrows(IOException::class.java) {
+                runBlocking { gatewayFor(503, "").search(LyricSource.Lrclib, "Down") }
+            }
+        }
     }
 
 }

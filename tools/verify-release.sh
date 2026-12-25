@@ -5,7 +5,7 @@ set -euo pipefail
 tag=${1:?Expected release tag}
 assets=$(realpath "${2:?Expected release directory}")
 cd "$(dirname "$0")/.."
-[[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+[[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?(-beta\.[1-9][0-9]*)?$ ]]
 [[ $(git rev-parse HEAD) == "$(git rev-parse "$tag^{commit}")" ]]
 sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Set ANDROID_HOME}}
 tools=$(find "$sdk/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
@@ -18,6 +18,8 @@ source="$assets/$base-source.zip"
 (cd "$assets" && sha256sum "$base.apk" "$base-source.zip" | cmp - SHA256SUMS)
 badging=$("$tools/aapt" dump badging "$apk")
 grep -Fq "package: name='app.coda.android' versionCode='$code' versionName='$version'" <<<"$badging"
+revision=$(git rev-parse HEAD)
+unzip -p "$apk" META-INF/version-control-info.textproto | grep -Fx "  revision: \"$revision\""
 if grep -q '^application-debuggable' <<<"$badging"; then exit 1; fi
 "$tools/zipalign" -c -P 16 4 "$apk"
 # Build Tools 37 changed the prefix to identify the signing scheme.
@@ -44,6 +46,8 @@ import io, subprocess, sys, zipfile
 archive, name = sys.argv[1:]
 data = subprocess.check_output(["git", "archive", "--format=zip", "--prefix=" + name + "/", "HEAD"])
 with zipfile.ZipFile(io.BytesIO(data)) as expected, zipfile.ZipFile(archive) as actual:
+    if actual.comment != expected.comment:
+        sys.exit("Source revision differs from the tag")
     if sorted(actual.namelist()) != sorted(expected.namelist()):
         sys.exit("Source file list differs from the tag")
     for path in expected.namelist():

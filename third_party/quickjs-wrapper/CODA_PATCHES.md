@@ -1,7 +1,8 @@
 # Coda patches on quickjs-wrapper 2.4.0
 
-The wrapper is derived from tag 2.4.0 at `d561f7b99a09bbf9ff5017a4152eca5359eccfa3`. The interpreter is the official QuickJS 2026-06-04 distribution. The previous submodule at `c46516996da53eaf2f9aca516264870e25719d76` contained QuickJS 2024-02-14. The [PIN](PIN) file records the current upstream archive and digest. Imported engine sources are unchanged.
+The wrapper is derived from tag 2.4.0 at `d561f7b99a09bbf9ff5017a4152eca5359eccfa3`. The interpreter is based on the official QuickJS 2026-06-04 distribution. The previous submodule at `c46516996da53eaf2f9aca516264870e25719d76` contained QuickJS 2024-02-14. The [PIN](PIN) file records the current upstream base archive and digest.
 
+- Backported upstream `bellard/quickjs` security and interrupt-safety commits onto `quickjs.c`: `cd97c2b4a8` (`build_backtrace` OOM reference handling), `c8ef88981b` (`Atomics.store` leak on detached/OOB buffers), `42526037cf` (`bc_get_leb128_int` integer overflow check), `d28175ab5f` (`JS_IteratorNext3` fast-path stack overflow check), `557d8437d6` (`JS_OrdinaryIsInstanceOf` bound-function stack overflow check), `76feca5f04` (`OP_with_*` interrupt polling), and `fa8665bdd4` (array method interrupt polling).
 - Both CMake targets build the same core with dtoa and native BigInt support. The old libbf, CONFIG_BIGNUM, module loader, binary bytecode interface and stdout/stderr redirection are removed.
 - The Java API owns one runtime and context on a single thread. A Java monitor serializes cross-thread interruption with idempotent destruction. Interruption only sets an atomic flag. Deadlines use the monotonic clock.
 - The bridge retains the dispatcher in QuickJS. Only bounded primitive strings pass to Java, and JNI callback references are scoped to the current invocation. The wrapper exposes no Java classes, object pointers, file or module APIs to scripts.

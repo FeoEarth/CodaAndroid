@@ -31,11 +31,13 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          [[ $GITHUB_REF_NAME =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ $GITHUB_REF_NAME =~ ^v[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?(-beta\.[1-9][0-9]*)?$ ]]
+          prerelease=false
+          if [[ $GITHUB_REF_NAME == *-beta.* ]]; then prerelease=true; fi
           gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
-            jq -e --arg tag "$GITHUB_REF_NAME" --arg sha "$GITHUB_SHA" '
+            jq -e --arg tag "$GITHUB_REF_NAME" --arg sha "$GITHUB_SHA" --argjson beta "$prerelease" '
               .[] | select(.tag_name == $tag and .target_commitish == $sha and .draft and
-                (.prerelease | not) and (.assets | length == 3) and
+                (.prerelease == $beta) and (.assets | length == 3) and
                 all(.assets[]; .state == "uploaded" and .size > 0))' > "$RUNNER_TEMP/draft.json"
           gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/release"
       - name: Verify APK, signing certificate, license texts and corresponding source
@@ -49,8 +51,9 @@ jobs:
           set -euo pipefail
           release="repos/$GITHUB_REPOSITORY/releases/$(jq -er '.id' "$RUNNER_TEMP/draft.json")"
           gh api "$release" | jq -e --slurpfile old "$RUNNER_TEMP/draft.json" '
-            .draft and (.prerelease | not) and .tag_name == $old[0].tag_name and
+            .draft and .prerelease == $old[0].prerelease and .tag_name == $old[0].tag_name and
             .target_commitish == $old[0].target_commitish and
             ([.assets[].id] | sort) == ([$old[0].assets[].id] | sort)' > /dev/null
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$GITHUB_REF_NAME" --jq .object.sha)" = "$GITHUB_SHA"
-          gh api --method PATCH "$release" -F draft=false -f make_latest=true --jq .html_url
+          latest=$(jq -r '.prerelease | not' "$RUNNER_TEMP/draft.json")
+          gh api --method PATCH "$release" -F draft=false -f make_latest="$latest" --jq .html_url

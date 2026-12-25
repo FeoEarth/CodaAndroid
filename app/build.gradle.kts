@@ -43,7 +43,7 @@ android {
         applicationId = "org.feoearth.coda"
         minSdk = 26
         targetSdk = 35
-        versionCode = 14
+        versionCode = 15
         versionName = "0.1.7"
         buildConfigField("String", "COMMIT", "\"$diagnosticCommit\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -195,10 +195,10 @@ dependencies {
     implementation("androidx.documentfile:documentfile:1.0.1")
     implementation("androidx.webkit:webkit:1.14.0")
     implementation("androidx.browser:browser:1.9.0")
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.1")
     // HTTP/1 framing for explicitly authorized source sockets only. Android cleartext stays off.
-    implementation("org.apache.httpcomponents.core5:httpcore5:5.3.6")
-    implementation("org.bouncycastle:bcprov-jdk18on:1.80")
+    implementation("org.apache.httpcomponents.core5:httpcore5:5.4.4")
+    implementation("org.bouncycastle:bcprov-jdk18on:1.87")
     testImplementation("androidx.media:media:1.8.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("com.vaadin.external.google:android-json:0.0.20131108.vaadin1")

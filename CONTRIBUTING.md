@@ -39,15 +39,15 @@ Debug APK 位于 `app/build/outputs/apk/debug/`，使用 Android 本机调试签
 
 ### 发行包与对应源码
 
-从 [v0.1.7](https://github.com/FeoEarth/CodaAndroid/tree/v0.1.7) 标签或发行页的 `Coda-Android-v0.1.7-14-source.zip` 解压目录运行 `./gradlew :app:assembleRelease`。该任务对代码和资源进行压缩，在 `app/build/outputs/apk/release/` 生成 `app.coda.android` 的未签名通用 APK。源码包构建没有 Git 元数据，关于页会省略提交号。需要自行安装时，使用自己的密钥和 Android SDK 的 `apksigner` 签名，或按上文构建可与正式版共存的 Debug 或 Optimized 版本。请保管好自己的密钥，证书不同的 APK 无法覆盖安装。
+从目标版本的 Git 标签或发行页所附 `-source.zip` 的解压目录运行 `./gradlew :app:assembleRelease`。该任务对代码和资源进行压缩，在 `app/build/outputs/apk/release/` 生成 `app.coda.android` 的未签名通用 APK。源码包构建没有 Git 元数据，关于页会省略提交号。需要自行安装时，使用自己的密钥和 Android SDK 的 `apksigner` 签名，或按上文构建可与正式版共存的 Debug 或 Optimized 版本。请保管好自己的密钥，证书不同的 APK 无法覆盖安装。
 
-正式版由发布者离线签名。只有包名和证书均匹配时，应用才会访问本项目的公开发行列表。版本标签使用 `v<版本名>`，安装包使用 `Coda-Android-v<版本名>-<构建号>.apk`。正式更新只比较构建号，忽略草稿、预发行版和独立模块。应用不会自动获取或安装新 APK。
+正式版和 Beta 版由发布者使用同一证书离线签名。只有包名和证书均匹配时，应用才会访问本项目的公开发行列表。版本标签使用 `v<版本名>`，安装包使用 `Coda-Android-v<版本名>-<构建号>.apk`。正式更新只比较构建号，忽略草稿、预发行版和独立模块。应用不会自动获取或安装新 APK。
 
-CI 工作流在拉取请求或手动触发时执行编译、Lint、自动化测试与未签名构建。正式发行按以下顺序操作。
+CI 工作流在拉取请求或手动触发时执行编译、Lint、自动化测试与未签名构建。发行步骤如下。
 
 1. 从干净的发行提交构建通用 APK。签名后核对包名、版本名、构建号与证书，使用 `git archive --format=zip` 导出同一提交的完整源码，目录前缀为安装包文件名去掉 `.apk` 后加 `/`。
-2. 提前创建指向该提交完整 SHA 的正式发行草稿，附上 APK、同名的 `-source.zip` 和 `SHA256SUMS`。校验文件按 APK、源码包的顺序用 `sha256sum` 生成。
-3. 将同一提交的轻量标签 `v<版本名>` 推送到仓库。Release 工作流会核对标签、构建信息、签名、校验和、版权声明及源码内容，全部通过后才发布草稿。可用 `tools/verify-release.sh <标签> <附件目录>` 在本地执行相同的校验。
+2. 创建指向该提交完整 SHA 的发行草稿。正式版使用 `vX.Y.Z` 或 `vX.Y.Z.P`，测试版使用 `vX.Y.Z-beta.N` 或 `vX.Y.Z.P-beta.N`（N 从 1 开始）并勾选预发行。附上 APK、同名的 `-source.zip` 和 `SHA256SUMS`。校验文件按 APK、源码包的顺序用 `sha256sum` 生成。
+3. 将同一提交的轻量标签 `v<版本名>` 推送到仓库。Release 工作流会核对标签与预发行标记、构建信息、签名、校验和、版权声明及源码内容，全部通过后才发布草稿。只有正式版会更新最新版本链接。可用 `tools/verify-release.sh <标签> <附件目录>` 在本地执行相同的校验。
 
 调试构建与验证源码均无需发布者的签名密钥。
 

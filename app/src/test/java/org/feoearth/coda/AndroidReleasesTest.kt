@@ -28,6 +28,23 @@ class AndroidReleasesTest {
         assertEquals(UpdateCheck.Failed, check(feed, 0))
     }
 
+    @Test fun fourSegmentPatchReleasesAreRecognizedAndPreReleasesRemainExcluded() {
+        val feed = listOf(
+            release("v0.1.7", "14"),
+            release("v0.1.7.1", "15"),
+            release("v0.1.7.1-beta.1", "20"),
+            release("v0.1.7.1-dev", "21"),
+            release("v0.1.7.1.2", "22"),
+        ).joinToString(",", "[", "]")
+        val available = check(feed, 14) as UpdateCheck.Available
+        assertEquals(AndroidRelease("v0.1.7.1", 15), available.release)
+        assertEquals("https://github.com/FeoEarth/CodaAndroid/releases/tag/v0.1.7.1", available.release.url)
+        assertEquals(UpdateCheck.UpToDate, check(feed, 15))
+        assertEquals(UpdateCheck.UpToDate, check(feed, 17))
+        val mismatchedApk = release("v0.1.7.1", "15").replace("Android-v0.1.7.1", "Android-v0.1.7")
+        assertEquals(UpdateCheck.Failed, check("[$mismatchedApk]", 14))
+    }
+
     @Test fun excludesOtherChannelsModulesAndUnrelatedFiles() {
         val newer = release("v0.1.8", "15")
         val feed = listOf(
