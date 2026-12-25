@@ -5,7 +5,7 @@ set -euo pipefail
 tag=${1:?Expected release tag}
 assets=$(realpath "${2:?Expected release directory}")
 cd "$(dirname "$0")/.."
-[[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-beta\.[1-9][0-9]*)?$ ]]
+[[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?(-beta\.[1-9][0-9]*)?$ ]]
 [[ $(git rev-parse HEAD) == "$(git rev-parse "$tag^{commit}")" ]]
 sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Set ANDROID_HOME}}
 tools=$(find "$sdk/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)

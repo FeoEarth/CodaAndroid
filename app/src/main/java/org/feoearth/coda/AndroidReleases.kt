@@ -32,8 +32,8 @@ internal object AndroidReleases {
     const val packageId = "app.coda.android"
     private const val signingSha256 = "f510132ab79ec245388e28f0011970db3eb89ea1cc2681efb524483b15833049"
     private const val maxBytes = 2L * 1024 * 1024
-    private val stableTag = Regex("""v[0-9]+\.[0-9]+\.[0-9]+""")
-    private val apk = Regex("""Coda-Android-(v[0-9]+\.[0-9]+\.[0-9]+)-([1-9][0-9]{0,9})\.apk""")
+    private val stableTag = Regex("""v[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?""")
+    private val apk = Regex("""Coda-Android-(v[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?)-([1-9][0-9]{0,9})\.apk""")
     private val client by lazy {
         SharedHttp.base.newBuilder().callTimeout(12, TimeUnit.SECONDS).followRedirects(false).build()
     }

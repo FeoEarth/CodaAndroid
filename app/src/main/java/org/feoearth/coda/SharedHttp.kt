@@ -33,6 +33,28 @@ internal object SharedHttp {
     val verifier get() = defaults.hostnameVerifier
     val base: OkHttpClient = PluginRouting.secure(defaults.newBuilder()).build()
 
+    // CVE-2026-111943: compromised eMudhra (emSign) intermediate CA SPKI SHA-256 digests,
+    // matching OkHttp 4.12.1 CertificateBlocklist for non-RealConnection TLS sockets.
+    private val blockedSpkiSha256 = setOf(
+        "43bffa19d6ef651451f6841e019931e96f6f2eaeff28ab4b6f1ce4576de2717b",
+        "49dd353dc2b919a3770645117d0e60c16115e7d1bc259eefe734b00ea434fe5f",
+        "5c0660a2b164910d8ff589c18e14552e9e0ec237dcefe2cb736d41a4811f81a0",
+        "63ecefee431d49523bc1136c4e72d0206a477086caf606cd5cf025686c109cf8",
+        "92c063d67e8f14db71d288e11266ffdaf69cbf115f7bab14f3bc2f68d25e0e30",
+        "e0254c7fcdc265e2f0f8a428dabb75ab4ae039b4872d62f5ee57f0877d5a8a41",
+        "ebed6475c2c2d80fcb199f3fe8dd6e6b3ce60b77eb15d4e42c3dec0c6f5b5105",
+        "ec4ffa1ad0ac88081314b7aaffef6a91f97cd57291bb5ba686c5415f5eb4f6b6",
+    )
+
+    internal fun rejectCompromisedPeerCertificates(certificates: Array<out java.security.cert.Certificate>) {
+        if (certificates.any { cert ->
+                cert is java.security.cert.X509Certificate &&
+                    Hashing.sha256Hex(cert.publicKey.encoded) in blockedSpkiSha256
+            }) {
+            throw javax.net.ssl.SSLPeerUnverifiedException("证书链包含已吊销的受影响中间证书")
+        }
+    }
+
     /** HttpCore and the explicit TLS check use the same trust and name checks as
      * pooled calls. The verified DNS address is only for TCP/CONNECT, never SNI. */
     fun verifiedTls(client: OkHttpClient, socket: java.net.Socket, target: okhttp3.HttpUrl): javax.net.ssl.SSLSocket {
@@ -48,6 +70,7 @@ internal object SharedHttp {
             tls.startHandshake()
             if (!client.hostnameVerifier.verify(target.host, tls.session))
                 throw javax.net.ssl.SSLPeerUnverifiedException("证书与服务地址不符")
+            rejectCompromisedPeerCertificates(tls.session.peerCertificates)
             return tls
         } catch (failure: Exception) {
             runCatching { tls.close() }

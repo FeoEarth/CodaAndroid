@@ -10,8 +10,8 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.7/Coda-Android-v0.1.7-14.apk">下载 0.1.7 正式版 APK（构建 14）</a></strong>
-  · <a href="https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.8-beta.3/Coda-Android-v0.1.8-beta.3-20.apk">试用 0.1.8 Beta 3（构建 20）</a>
+  <strong><a href="https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.7/Coda-Android-v0.1.7-15.apk">下载 0.1.7 正式版 APK（构建 15）</a></strong>
+  · <a href="https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.8-beta.4/Coda-Android-v0.1.8-beta.4-21.apk">试用 0.1.8 Beta 4（构建 21）</a>
   · <a href="https://github.com/FeoEarth/CodaAndroid/releases">全部版本</a>
   · <a href="PRIVACY.md">隐私说明</a>
   · <a href="NOTICE.md">版权与许可</a>
@@ -23,7 +23,7 @@
 支持 **Android 8.0 及以上**，推荐 Android 13 及以上。手机和平板使用同一个 APK，包含 arm64-v8a、armeabi-v7a、x86 和 x86_64 四种架构。
 
 - **首次安装**　建议选择正式版。下载 APK 后打开文件，按系统提示安装。播放本地音乐无需账号或插件。
-- **试用 Beta**　Beta 版与正式版使用相同的包名和签名，会覆盖已安装的正式版。建议先备份数据。Android 通常无法直接降级回构建 14，卸载会清除应用数据。
+- **试用 Beta**　Beta 版与正式版使用相同的包名和签名，会覆盖已安装的正式版。建议先备份数据。Android 通常无法直接降级回构建 15，卸载会清除应用数据。
 - **获取更新**　在「设置 → 关于」中检查更新或关闭启动检查。应用只提示构建号更高的正式版。如需后续 Beta，请手动查看[预发行版本](https://github.com/FeoEarth/CodaAndroid/releases)。
 
 <details>
@@ -33,20 +33,21 @@
 
 | 版本 | 构建号 | 对应源码 | 校验文件 |
 | --- | --- | --- | --- |
-| [0.1.7 正式版](https://github.com/FeoEarth/CodaAndroid/releases/tag/v0.1.7) | 14 | [源码 ZIP](https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.7/Coda-Android-v0.1.7-14-source.zip) | [SHA256SUMS](https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.7/SHA256SUMS) |
+| [0.1.7 正式版](https://github.com/FeoEarth/CodaAndroid/releases/tag/v0.1.7) | 15 | [源码 ZIP](https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.7/Coda-Android-v0.1.7-15-source.zip) | [SHA256SUMS](https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.7/SHA256SUMS) |
 | [0.1.8 Beta 1](https://github.com/FeoEarth/CodaAndroid/releases/tag/v0.1.8-beta.1) | 17 | [源码 ZIP](https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.8-beta.1/Coda-Android-v0.1.8-beta.1-17-source.zip) | [SHA256SUMS](https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.8-beta.1/SHA256SUMS) |
 | [0.1.8 Beta 2](https://github.com/FeoEarth/CodaAndroid/releases/tag/v0.1.8-beta.2) | 19 | [源码 ZIP](https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.8-beta.2/Coda-Android-v0.1.8-beta.2-19-source.zip) | [SHA256SUMS](https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.8-beta.2/SHA256SUMS) |
 | [0.1.8 Beta 3](https://github.com/FeoEarth/CodaAndroid/releases/tag/v0.1.8-beta.3) | 20 | [源码 ZIP](https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.8-beta.3/Coda-Android-v0.1.8-beta.3-20-source.zip) | [SHA256SUMS](https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.8-beta.3/SHA256SUMS) |
+| [0.1.8 Beta 4](https://github.com/FeoEarth/CodaAndroid/releases/tag/v0.1.8-beta.4) | 21 | [源码 ZIP](https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.8-beta.4/Coda-Android-v0.1.8-beta.4-21-source.zip) | [SHA256SUMS](https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.8-beta.4/SHA256SUMS) |
 
 将三个文件保存到同一目录。在 Linux 运行 `sha256sum -c SHA256SUMS`，在 macOS 运行 `shasum -a 256 -c SHA256SUMS`。在 Windows PowerShell 运行 `Get-FileHash -Path *.apk, *-source.zip -Algorithm SHA256`，将输出与校验文件比对。只下载 APK 时，可单独比对发布说明中的 SHA-256。校验不符时请勿安装。
 
 </details>
 
-## 0.1.8 Beta 3 的变化
+## 0.1.8 Beta 4 的变化
 
-- **播放回退与音源模式**　自动播放的音频链接失效或签名变更时，会先复核原资源，不可用后按当前音源模式排除失败来源并回退到可用整曲（含自定义音源）。手动选源记录和旧设置不再覆盖当前「自动 / 官方 / 自定义」模式，切换模式时「音源优选」面板同步过滤候选并重新查询。[#5](https://github.com/FeoEarth/CodaAndroid/issues/5)
-- **跨语言曲目匹配**　同一首歌曲在不同平台以不同文字登记歌名且常规标题搜索未命中时，补充按主唱和专辑检索。仅在主唱、专辑、时长、版本标签（重制、现场、场地与合唱）及 ISRC 均无冲突且候选唯一时采用。[#3](https://github.com/FeoEarth/CodaAndroid/pull/3)
-- **社区与构建**　新增[贡献者与致谢](CONTRIBUTORS.md)，完善 CI 中的 Android SDK 工具链配置。[#4](https://github.com/FeoEarth/CodaAndroid/pull/4) · [#6](https://github.com/FeoEarth/CodaAndroid/pull/6)
+- **TLS 与依赖安全加固**　升级 OkHttp 至 4.12.1，并在音源直连 TLS 握手与 LRCLIB 歌词请求中统一应用受影响 eMudhra（emSign）中间证书拦截（CVE-2026-111943），不依赖 Google Play 服务；同步升级 Bouncy Castle 至 1.87、Apache HttpCore5 至 5.4.4。
+- **内置 QuickJS 安全补丁**　在内置 QuickJS 2026-06-04 上回移植 7 项上游安全与中断稳定性修复，涵盖 OOM 错误栈引用、Atomics 越界泄漏、字节码整数溢出、深层绑定/迭代器栈溢出保护以及高耗时数组方法中断轮询。
+- **四段版本号支持**　应用内更新检查与发行校验开始支持 `x.y.z.p` 格式版本号，便于后续在不改动上游基准版本号的前提下发布维护补丁。
 
 ## 快速上手
 
