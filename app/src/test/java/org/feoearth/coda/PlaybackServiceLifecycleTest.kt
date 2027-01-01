@@ -14,10 +14,13 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.PlaybackPendingIntentBuilder
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -139,6 +142,8 @@ class PlaybackServiceLifecycleTest {
                 var selections = 0
                 var retired = 0
                 val requests = PlaybackRequests(scope, { controller }, { selections++ }, { retired++ }, { errors.add(it) })
+                var selection: String? = null
+                scope.launch(start = CoroutineStart.UNDISPATCHED) { selection = requests.localSelections.first() }
                 val main = Looper.getMainLooper().thread
                 val onMain = AtomicBoolean()
                 val encoded = AtomicInteger()
@@ -171,17 +176,23 @@ class PlaybackServiceLifecycleTest {
                 assertEquals(listOf<String?>(null), errors)
                 assertEquals(2, session.player.mediaItemCount)
                 val slot = session.player.getMediaItemAt(1).toQueueSlot()
+                assertEquals(slot.id, selection)
                 assertEquals(newer.id, slot.track.id)
                 assertEquals(9L, slot.source)
                 assertEquals("offline", slot.offlineScope)
                 assertNotEquals(slot.id, session.player.getMediaItemAt(0).queueSlotId())
 
+                val nextSelection = scope.launch(start = CoroutineStart.UNDISPATCHED) { requests.localSelections.first() }
                 requests.play(listOf(song), 0) { error("invalid test row") }
                 idleUntil { !requests.pending }
                 assertEquals(3, selections)
                 assertEquals(1, retired)
                 assertEquals("播放队列加载失败", errors.last())
                 assertEquals(2, session.player.mediaItemCount)
+                requests.play(listOf(song), 0, fromRemote = true) { it.mediaItemFrom(0) }
+                idleUntil { !requests.pending && session.player.mediaItemCount == 1 }
+                assertFalse(nextSelection.isCompleted)
+                nextSelection.cancel()
             } finally {
                 MediaController.releaseFuture(future)
             }

@@ -28,7 +28,7 @@ internal fun AboutSettings(model: CodaModel, openLicenses: () -> Unit) {
     var disclaimer by rememberSaveable { mutableStateOf(false) }
     if (disclaimer) DisclaimerDialog { disclaimer = false }
     SettingsSection(footer = "Coda 以 GNU AGPL v3.0 开源。音乐内容与数据来自所选音乐平台，版权归原权利人所有。") {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 18.dp),
+        Column(Modifier.fillMaxWidth().tvReadableBlock().padding(horizontal = 16.dp, vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Image(painterResource(R.drawable.coda_icon), null, Modifier.size(72.dp).clip(RoundedCornerShape(16.dp)))
             Text("Coda", Modifier.padding(top = 2.dp), fontSize = 22.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold)
@@ -128,11 +128,26 @@ internal fun SettingsLicenses() {
 private fun SettingsLink(title: String, url: String, icon: ImageVector, detail: String? = null) {
     val notify = rememberCodaToast()
     val uriHandler = LocalUriHandler.current
+    val caps = rememberTvSettingsCapabilities()
+    var showQr by rememberSaveable(url) { mutableStateOf(false) }
     SettingsLine(title, detail, icon, kind = SettingsRowKind.Link, action = {
-        try {
-            uriHandler.openUri(url)
-        } catch (_: IllegalArgumentException) {
-            notify("无法打开链接")
+        if (caps.tvActive && !caps.canOpenBrowser) {
+            CodaLogger.event(LogModule.TV, "tv.browser.unavailable")
+            showQr = true
+        } else {
+            try {
+                uriHandler.openUri(url)
+            } catch (_: Exception) {
+                if (caps.tvActive) {
+                    CodaLogger.event(LogModule.TV, "tv.browser.unavailable")
+                    showQr = true
+                } else {
+                    notify("无法打开链接")
+                }
+            }
         }
     })
+    if (showQr) {
+        TvExternalLinkQrDialog(title = title, url = url) { showQr = false }
+    }
 }

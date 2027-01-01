@@ -231,20 +231,10 @@ globalThis.__coda_setup__ = function (secret, setup) {
   globalThis.URL = URL;
 
   // ---------- console ----------
-  function format(args) {
-    return Array.prototype.map.call(args, function (item) {
-      if (typeof item === 'string') return item;
-      if (item instanceof Error) return item.name + ': ' + item.message;
-      try { return JSON.stringify(item); } catch (_) { return String(item); }
-    }).join(' ');
-  }
-  const log = freeze({
-    debug: function () { N.sync('log', ['debug', format(arguments)]); },
-    info: function () { N.sync('log', ['info', format(arguments)]); },
-    warn: function () { N.sync('log', ['warn', format(arguments)]); },
-    error: function () { N.sync('log', ['error', format(arguments)]); },
-  });
-  globalThis.console = freeze({ log: log.info, info: log.info, debug: log.debug, warn: log.warn, error: log.error, trace: log.debug });
+  // Raw plugin logs are discarded on the host for privacy/security; avoid cross-process sync IPC.
+  const noopLog = function () {};
+  const log = freeze({ debug: noopLog, info: noopLog, warn: noopLog, error: noopLog });
+  globalThis.console = freeze({ log: noopLog, info: noopLog, debug: noopLog, warn: noopLog, error: noopLog, trace: noopLog });
 
   // ---------- coda.codec ----------
   const codec = freeze({

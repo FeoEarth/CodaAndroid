@@ -121,7 +121,7 @@ private fun OnboardingSheet(
             val shape = if (wide) RoundedCornerShape(24.dp) else RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
             CompatibleGlassSurface(Modifier.align(if (wide) Alignment.Center else Alignment.BottomCenter)
                 .widthIn(max = width).fillMaxWidth().height(height).semantics { paneTitle = label },
-                shape = shape, role = GlassRole.Panel, sampleSurface = true, blocksTouches = true) {
+                shape = shape, role = GlassRole.Panel, sampleSurface = !LocalTvEnvironment.current.lowEndTv, blocksTouches = true) {
                 val safeBottom = if (wide) Modifier else Modifier.windowInsetsPadding(WindowInsets.codaSystemArea.only(WindowInsetsSides.Bottom))
                 Column(Modifier.fillMaxSize().then(safeBottom), content = content)
             }

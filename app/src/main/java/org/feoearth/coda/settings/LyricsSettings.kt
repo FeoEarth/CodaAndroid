@@ -6,16 +6,19 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun LyricsSettings(model: CodaModel) {
+    val tv = LocalTvEnvironment.current.active
     val report = rememberCodaToast()
+    val safUnavailable = if (tv) stringResource(R.string.tv_saf_unavailable) else "无法打开文件夹选择器"
     val pickLyricFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         model.lyricFiles.authorize(uri, report)
     }
     Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
-        DesktopLyricSettings()
+        if (!tv) DesktopLyricSettings()
         SettingsSection {
             SettingsToggle("显示歌词翻译", model.showTranslation, model::changeLyricTranslation)
             SettingsDivider()
@@ -25,7 +28,7 @@ internal fun LyricsSettings(model: CodaModel) {
             SettingsDivider()
             SettingsLine("同名歌词目录", if (model.lyricsStore.folder == null) "选择文件夹" else "已授权",
                 kind = SettingsRowKind.Page, action = {
-                    runWithRecoverableUiFailure("无法打开文件夹选择器", { pickLyricFolder.launch(null) }, report)
+                    runWithRecoverableUiFailure(safUnavailable, { pickLyricFolder.launch(null) }, report)
                 })
         }
     }

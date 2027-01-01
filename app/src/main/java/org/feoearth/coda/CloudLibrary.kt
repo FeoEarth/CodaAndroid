@@ -103,6 +103,7 @@ internal fun CloudFiles(
     LocalCoverFlowSongs.current?.PublishTracks(tracks, displayed == null || states.values.any { it.busy })
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
+    val tv = LocalTvEnvironment.current.active
     val full = rememberLazyListState()
     val filtered = rememberLazyListState()
     val scroll = if (query.isBlank()) full else filtered
@@ -110,7 +111,7 @@ internal fun CloudFiles(
     val inset = if (wide) 0.dp else catalogInset(false)
     val search: @Composable () -> Unit = {
         SearchField(query, { query = it; filtered.requestScrollToItem(0) },
-            stringResource(R.string.nav_cloud_search), { focus.clearFocus() },
+            stringResource(R.string.nav_cloud_search), { if (!tv) focus.clearFocus() },
             Modifier.padding(horizontal = inset, vertical = if (wide) 0.dp else 8.dp),
             height = if (wide) 44.dp else 40.dp, capsule = true, cancellable = true)
     }

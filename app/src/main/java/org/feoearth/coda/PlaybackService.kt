@@ -227,10 +227,18 @@ internal fun MediaItem.withPlaybackResource(attempt: PlaybackAttempt): MediaItem
     toQueueSlot().let { it.track.mediaItem(attempt, it.source, it.intent, it.id, it.offlineScope, it.radio, it.measuredDuration) }
 
 internal class Library(context: Context) {
-    val preferences = context.getSharedPreferences("coda", Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    val preferences = appContext.getSharedPreferences("coda", Context.MODE_PRIVATE)
+    val listPreferences = appContext.getSharedPreferences(LIST_PREFS, Context.MODE_PRIVATE)
+
+    private fun isSplitList(key: String) = key == FAVORITES || key == HISTORY
 
     fun tracks(key: String): List<Track> {
-        val raw = preferences.getString(key, "[]") ?: "[]"
+        val raw = if (isSplitList(key)) {
+            listPreferences.getString(key, null) ?: preferences.getString(key, "[]") ?: "[]"
+        } else {
+            preferences.getString(key, "[]") ?: "[]"
+        }
         cachedLists[key]?.takeIf { it.first == raw }?.let { return it.second }
         val json = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
         val parsed = ArrayList<Track>(json.length())
@@ -260,11 +268,12 @@ internal class Library(context: Context) {
             val raw = next.encoded()
             // A failed commit can change the in-memory preferences too. Restore the old value
             // before reporting failure to MediaSession, the widget or the local favorite row.
-            if (!preferences.edit().putString(FAVORITES, raw).commit()) {
-                preferences.edit().putString(FAVORITES, current.encoded()).apply()
+            if (!listPreferences.edit().putString(FAVORITES, raw).commit()) {
+                listPreferences.edit().putString(FAVORITES, current.encoded()).apply()
                 CodaLogger.event(LogModule.LIBRARY, "favorites.local.failed", LogLevel.ERROR)
                 throw IOException("本地收藏保存失败")
             }
+            if (preferences.contains(FAVORITES)) preferences.edit().remove(FAVORITES).apply()
             cachedLists[FAVORITES] = raw to next
             CodaLogger.event(LogModule.LIBRARY, if (present) "favorites.local.remove" else "favorites.local.add")
         }
@@ -285,10 +294,16 @@ internal class Library(context: Context) {
         val snapshot = tracks.toList()
         val raw = snapshot.encoded()
         cachedLists[key] = raw to snapshot
-        preferences.edit().putString(key, raw).apply()
+        if (isSplitList(key)) {
+            listPreferences.edit().putString(key, raw).apply()
+            if (preferences.contains(key)) preferences.edit().remove(key).apply()
+        } else {
+            preferences.edit().putString(key, raw).apply()
+        }
     }
 
     companion object {
+        const val LIST_PREFS = "coda-library-lists"
         const val FAVORITES = "favorites"
         const val LOCAL = "local"
         const val HISTORY = "history"
@@ -397,15 +412,24 @@ class PlaybackService : MediaLibraryService() {
     private var session: MediaLibrarySession? = null
     private var publisher: SystemMediaPublisher? = null
     private lateinit var callback: SessionCallback
+    private lateinit var connectController: CodaConnectController
+    private var tvConnectBackend: TvConnectPlaybackBackend? = null
     private val handler = Handler(Looper.getMainLooper())
+
+    private fun isConnectRemote(): Boolean = ::connectController.isInitialized && connectController.isRemoteActive
+    private fun activeSessionPlayer(): Player = if (isConnectRemote()) connectController.remotePlayer else queue.sessionPlayer
+    private fun activeDeckPlayer(): Player = if (isConnectRemote()) connectController.remotePlayer else player
+
     private val playbackProgressTicker = object : Runnable {
         override fun run() {
             if (playbackServiceDestroyed || !::player.isInitialized) return
-            if (::queuePrefetcher.isInitialized) refreshUpcomingLookups()
-            sampleListening()
-            if (runtimeReady) {
-                callback.updateRadio()
-                PlayerQueue.listening.update(playbackScope, player, queue)
+            if (!isConnectRemote()) {
+                if (::queuePrefetcher.isInitialized) refreshUpcomingLookups()
+                sampleListening()
+                if (runtimeReady) {
+                    callback.updateRadio()
+                    PlayerQueue.listening.update(playbackScope, player, queue)
+                }
             }
             if (!playbackServiceDestroyed) handler.postDelayed(this, 3_000L)
         }
@@ -441,7 +465,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private val sleepTimer = PlaybackSleepTimer(handler, { player },
-        pause = { queue.sessionPlayer.pause() }, resetMix = { autoMix?.reset() })
+        pause = { activeSessionPlayer().pause() }, resetMix = { autoMix?.reset() })
 
     private lateinit var standbySource: DataSource.Factory
     private lateinit var activeBus: MixBus
@@ -463,7 +487,7 @@ class PlaybackService : MediaLibraryService() {
                 MixDecoder(this, audioCache, resources, prefs.getBoolean(MIX_ONLINE, true)),
                 ::buildDeck, ::promoteDeck, {
                     sleepTimer.stopsAtEnd || sourceSwitch.active || recoveringResource != null ||
-                        player.currentMediaItem?.radioState() != null
+                        isConnectRemote() || player.currentMediaItem?.radioState() != null
                 })
         }
     }
@@ -499,6 +523,7 @@ class PlaybackService : MediaLibraryService() {
         return ExoPlayer.Builder(this, renderers)
             .setLooper(Looper.getMainLooper())
             .setMediaSourceFactory(mediaSource)
+            .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
     }
 
@@ -573,7 +598,7 @@ class PlaybackService : MediaLibraryService() {
             this, 0, playerIntent(),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        queue = PlaybackQueueController(player, PlaybackQueueStore(library.preferences),
+        queue = PlaybackQueueController(player, PlaybackQueueStore.obtain(applicationContext),
             resolveTracks = localMusic::resolve,
             onProgress = { MusicWidgets.progress(applicationContext) },
         )
@@ -601,16 +626,25 @@ class PlaybackService : MediaLibraryService() {
             .setId(sessionId)
             .setSessionActivity(pending)
             .setBitmapLoader(CacheBitmapLoader(SystemArtwork(this, playbackScope) {
-                queue.carConnected || player.playbackState != Player.STATE_IDLE
+                queue.carConnected || activeSessionPlayer().playbackState != Player.STATE_IDLE
             }))
             .setShowPlayButtonIfPlaybackIsSuppressed(true)
             .build().also(callback::start)
         publisher = SystemMediaPublisher(this, requireNotNull(session), library, queue, playbackScope)
+        connectController = CodaConnectController(playbackScope, createConnectLocalHost())
+        connectController.remotePlayer.addListener(object : Player.Listener {
+            override fun onEvents(player: Player, events: Player.Events) {
+                if (isConnectRemote()) {
+                    bluetoothLyrics?.onEvents(events)
+                    desktopLyrics?.onEvents(events)
+                }
+            }
+        })
         if (RuntimeSafety.mode.extensions) {
             val source = ServiceLyricSource(applicationContext, library.preferences, playbackScope)
             bluetoothLyrics = BluetoothLyricController(applicationContext, library.preferences, playbackScope,
-                { player }, queue::displayBluetoothLyric, source)
-            desktopLyrics = DesktopLyricController(applicationContext, library.preferences, playbackScope, { player }, source)
+                ::activeDeckPlayer, queue::displayBluetoothLyric, source)
+            desktopLyrics = DesktopLyricController(applicationContext, library.preferences, playbackScope, ::activeDeckPlayer, source)
         }
         playbackScope.launch {
             localMusic.revision.collect { revision ->
@@ -726,7 +760,13 @@ class PlaybackService : MediaLibraryService() {
         }
         restoreQueueInBackground()
         bootstrapRuntime()
-        (application as? CodaApplication)?.vehicle?.playback?.attach(queue, { isPlaybackOngoing }, callback::resumeInVehicle)
+        val app = application as? CodaApplication
+        tvConnectBackend = createTvConnectBackend().also { backend ->
+            app?.tvConnect?.connectHost?.attachBackend(backend)
+        }
+        app?.vehicle?.playback?.attach(queue, { isPlaybackOngoing }) { approve ->
+            if (isConnectRemote()) false else callback.resumeInVehicle(approve)
+        }
     }
 
     // A checkpoint describes queue occurrences, not network authority. Validate the
@@ -1451,18 +1491,20 @@ class PlaybackService : MediaLibraryService() {
         )
     }
 
-    private fun reportableAudio(): ResolvedPlayback? {
+    private fun reportableAudio(): ScriptPlaybackReport? {
         if (!runtimeReady) return null
         val id = player.currentMediaItem?.playbackResourceId() ?: return null
         if (sourceSwitch.preparing || player.playbackState != Player.STATE_READY ||
             player.playerError != null || blockedShortMedia.get(id) == true) return null
         val stream = resources.lookup(id) ?: return null
-        val expected = stream.origin.track.duration
-        return stream.takeIf {
-            !it.audio.preview && !it.origin.local && !it.offline && it.origin.scriptId == null &&
-                (expected <= 0 || PlaybackDuration.matches(expected, player.duration)) &&
-                runCatching { resources.validate(it) }.isSuccess
-        }
+        val report = stream.playbackReport(player.duration) ?: return null
+        return runCatching {
+            // LX playback is independent of the catalogue, so check its reporting access separately.
+            if (stream.origin.scriptId != null &&
+                report.platform.provider in readPlatformDirectory(library.preferences).disabled) return null
+            resources.validate(stream)
+            report
+        }.getOrNull()
     }
 
     private val confirmedClaims = java.util.Collections.newSetFromMap(
@@ -2101,12 +2143,38 @@ class PlaybackService : MediaLibraryService() {
                 return Futures.immediateFuture(runtimeUnavailableResult())
             }
             when (command.customAction) {
-                SWITCH_AUDIO_QUALITY -> return switchQuality(args)
+                CODA_CONNECT_SWITCH_TV -> {
+                    val deviceId = args.getString("deviceId")?.trim().orEmpty()
+                    val tv = (application as? CodaApplication)?.tvRemote?.savedTvs?.value
+                        ?.firstOrNull { it.deviceId == deviceId }
+                        ?: return Futures.immediateFuture(SessionResult(SessionError.ERROR_BAD_VALUE))
+                    connectController.switchToTv(tv, followExisting = args.getBoolean("followExisting"))
+                }
+                CODA_CONNECT_SWITCH_LOCAL -> {
+                    val source = args.getString("deviceId")?.let { id ->
+                        (application as? CodaApplication)?.tvRemote?.savedTvs?.value?.firstOrNull { it.deviceId == id }
+                            ?: return Futures.immediateFuture(SessionResult(SessionError.ERROR_BAD_VALUE))
+                    }
+                    connectController.switchToLocal(source)
+                }
+                CODA_CONNECT_DISCONNECT -> connectController.disconnectRemote()
+                CODA_CONNECT_VOLUME -> {
+                    if (!isConnectRemote()) return Futures.immediateFuture(SessionResult(SessionError.ERROR_INVALID_STATE))
+                    connectController.setRemoteVolume(args.getFloat("level", 0.5f))
+                }
+                SWITCH_AUDIO_QUALITY -> {
+                    if (isConnectRemote()) return Futures.immediateFuture(qualityResult("当前正在电视播放，音源由电视端解析"))
+                    return switchQuality(args)
+                }
                 SWITCH_PLAYBACK_SOURCE -> {
+                    if (isConnectRemote()) return Futures.immediateFuture(qualityResult("当前正在电视播放，音源由电视端解析"))
                     val selection = args.playbackSelection() ?: return Futures.immediateFuture(qualityResult("音源参数无效"))
                     return switchQuality(args, selection)
                 }
-                PROBE_PLAYBACK_SOURCES -> return probeSources(args)
+                PROBE_PLAYBACK_SOURCES -> {
+                    if (isConnectRemote()) return Futures.immediateFuture(qualityResult("当前正在电视播放，音源由电视端解析"))
+                    return probeSources(args)
+                }
                 EDIT_PLAYBACK_QUEUE -> if (!editQueue(args)) {
                     return Futures.immediateFuture(SessionResult(SessionError.ERROR_BAD_VALUE))
                 }
@@ -2132,7 +2200,7 @@ class PlaybackService : MediaLibraryService() {
             }
             // Snapshot player-owned data on its looper. JSON, local lookup and building
             // per-occurrence metadata must not block audio events or the UI thread.
-            val existing = queue.capture().arrangement.slots
+            val existing = if (isConnectRemote()) PlayerQueue.state.value.slots else queue.capture().arrangement.slots
             val incoming = mediaItems.toList()
             return playbackScope.mediaFuture {
                 withContext(Dispatchers.Default) {
@@ -2162,41 +2230,45 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
-    private fun editQueue(args: Bundle): Boolean = when (val action = args.getString("action")) {
-        "next", "append" -> args.getString("track")?.let { encoded ->
-            runCatching { Track.fromJson(JSONObject(encoded)) }.getOrNull()
-        }?.let { track ->
-            queue.insert(track, playbackIntent(args.getString("intent")), next = action == "next", offlineScope = args.getString(OFFLINE_SCOPE_KEY))
-            true
-        } ?: false
-        "move" -> queue.move(QueueMove(args.getLong("generation", -1), args.getString("from").orEmpty(),
-            args.getString("to").orEmpty(), args.getString("current")))
-        "select" -> args.getString("slot")?.let(queue::seek) ?: false
-        "remove" -> args.getString("slot")?.let(queue::remove) ?: false
-        "drop-provider" -> MusicProvider.decode(args.getString("provider"))
-            ?.let(queue::dropProvider) ?: false
-        "retry" -> {
-            val item = player.currentMediaItem
-            if (item != null && player.playerError != null && item.playbackResourceId() == args.getString("resource")) {
-                val online = item.track()?.localUri == null
-                val id = item.playbackResourceId()
-                val stream = id?.let(resources::lookup)
-                if (online && stream != null) streamRecovery.remove(id)
-                val recovered = online && stream != null && retryQuality(item, stream,
-                    refresh = stream.origin.scriptId == null, resume = true) {
-                    player.currentMediaItem?.playbackResourceId() == id
-                }
-                if (online && !recovered) {
-                    val position = if (item.mediaMetadata.extras?.getBoolean(PREVIEW_KEY) == true) 0L else player.contentPosition
-                    loadReplacement(player.currentMediaItemIndex, item.withPlaybackResource(PlaybackAttempt.Official), position, true)
-                } else if (!online) {
-                    player.prepare()
-                    player.play()
-                }
+    private fun editQueue(args: Bundle): Boolean {
+        if (isConnectRemote()) return connectController.editRemoteQueue(args)
+        return when (val action = args.getString("action")) {
+            "next", "append" -> args.getString("track")?.let { encoded ->
+                runCatching { Track.fromJson(JSONObject(encoded)) }.getOrNull()
+            }?.let { track ->
+                queue.insert(track, playbackIntent(args.getString("intent")), next = action == "next", offlineScope = args.getString(OFFLINE_SCOPE_KEY))
                 true
-            } else false
+            } ?: false
+            "move" -> queue.move(QueueMove(args.getLong("generation", -1), args.getString("from").orEmpty(),
+                args.getString("to").orEmpty(), args.getString("current")))
+            "select" -> args.getString("slot")?.let(queue::seek) ?: false
+            "remove" -> args.getString("slot")?.let(queue::remove) ?: false
+            "clear-upcoming" -> queue.clearUpcoming()
+            "drop-provider" -> MusicProvider.decode(args.getString("provider"))
+                ?.let(queue::dropProvider) ?: false
+            "retry" -> {
+                val item = player.currentMediaItem
+                if (item != null && player.playerError != null && item.playbackResourceId() == args.getString("resource")) {
+                    val online = item.track()?.localUri == null
+                    val id = item.playbackResourceId()
+                    val stream = id?.let(resources::lookup)
+                    if (online && stream != null) streamRecovery.remove(id)
+                    val recovered = online && stream != null && retryQuality(item, stream,
+                        refresh = stream.origin.scriptId == null, resume = true) {
+                        player.currentMediaItem?.playbackResourceId() == id
+                    }
+                    if (online && !recovered) {
+                        val position = if (item.mediaMetadata.extras?.getBoolean(PREVIEW_KEY) == true) 0L else player.contentPosition
+                        loadReplacement(player.currentMediaItemIndex, item.withPlaybackResource(PlaybackAttempt.Official), position, true)
+                    } else if (!online) {
+                        player.prepare()
+                        player.play()
+                    }
+                    true
+                } else false
+            }
+            else -> false
         }
-        else -> false
     }
 
     private fun handoffQueue(args: Bundle): ListenableFuture<SessionResult> {
@@ -2266,9 +2338,299 @@ class PlaybackService : MediaLibraryService() {
         return result
     }
 
+    private fun <T> runOnMainSync(default: T, timeoutMs: Long = 3_000L, block: () -> T): T {
+        if (Looper.myLooper() == Looper.getMainLooper()) return runCatching(block).getOrDefault(default)
+        var out = default
+        val latch = java.util.concurrent.CountDownLatch(1)
+        handler.post {
+            out = runCatching(block).getOrDefault(default)
+            latch.countDown()
+        }
+        latch.await(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+        return out
+    }
+
+    private fun createConnectLocalHost(): CodaConnectLocalHost = object : CodaConnectLocalHost {
+        override fun captureLocalPlayback(): LocalPlaybackSnapshot {
+            val item = player.currentMediaItem
+            val pending = queue.pendingIntent(item?.playbackResourceId())
+            val requested = PlaybackTransport.read(player, pending).requested
+            val preview = item?.mediaMetadata?.extras?.getBoolean(PREVIEW_KEY) == true
+            return LocalPlaybackSnapshot(
+                checkpoint = queue.capture(),
+                isPlayingOrRequested = requested,
+                isPreview = preview,
+            )
+        }
+
+        override fun pauseLocalForHandoff() {
+            autoMix?.reset()
+            invalidateRecovery()
+            player.pause()
+        }
+
+        override fun resumeLocalAfterFailedCommit() {
+            if (player.playbackState == Player.STATE_IDLE && player.currentMediaItem != null) player.prepare()
+            player.play()
+        }
+
+        override fun activateRemotePlayer(remotePlayer: CodaConnectRemotePlayer) {
+            autoMix?.reset()
+            queue.publishingEnabled = false
+            PlaybackDeck.attach(remotePlayer) { null }
+            session?.setPlayer(remotePlayer)
+            callback.attachDeck(remotePlayer)
+            publisher?.attachDeck()
+        }
+
+        override fun activateLocalPlayer() {
+            queue.publishingEnabled = true
+            PlaybackDeck.attach(player, queue.pendingIntent)
+            session?.setPlayer(queue.sessionPlayer)
+            callback.attachDeck(player)
+            publisher?.attachDeck()
+            queue.publish()
+        }
+
+        override fun publishRemoteQueue(slots: List<QueueSlot>, currentId: String?) {
+            PlayerQueue.publish(slots, currentId)
+        }
+
+        override suspend fun prepareLocalForReturn(checkpoint: QueueCheckpoint): LocalPrepareResult {
+            queueRestoreJob?.join()
+            runtimeBootstrapJob?.join()
+            if (!runtimeReady || playbackServiceDestroyed) {
+                return LocalPrepareResult.Failed("手机播放服务尚未就绪，电视将继续播放")
+            }
+            val targetSlot = checkpoint.arrangement.slots.firstOrNull { it.id == checkpoint.currentId }
+                ?: return LocalPrepareResult.Failed("待接续曲目无效，电视将继续播放")
+            val wireSlot = ConnectSlotWire.fromQueueSlot(targetSlot)
+            val verification = verifyConnectTrackCompatibility(
+                slot = wireSlot,
+                deviceLabel = "手机端",
+                preferences = library.preferences,
+                preference = playbackPreference(),
+                lx = lx,
+                scheduler = resolutionScheduler,
+                resources = resources,
+            )
+            if (verification is TvTrackVerification.Failed) {
+                return LocalPrepareResult.Failed(verification.failure.message)
+            }
+            val ready = verification as TvTrackVerification.Ready
+            val backup = captureLocalPlayback()
+            val preparedItems = withContext(Dispatchers.Default) {
+                checkpoint.arrangement.slots.map(QueueSlot::toMediaItem)
+            }
+            val targetIdx = checkpoint.arrangement.slots.indexOfFirst { it.id == checkpoint.currentId }
+            val targetResourceId = preparedItems.getOrNull(targetIdx)?.playbackResourceId()
+            if (targetResourceId != null) {
+                ready.prepareResource?.invoke(targetResourceId)
+            }
+            withContext(Dispatchers.Main.immediate) {
+                autoMix?.reset()
+                invalidateRecovery()
+                queue.apply(checkpoint, startPlayback = false, preparedItems = preparedItems)
+                player.playWhenReady = false
+                player.prepare()
+            }
+            val bufferedReady = awaitExoPlayerReadyOnMain(player)
+            if (!bufferedReady) {
+                withContext(Dispatchers.Main.immediate) {
+                    player.pause()
+                    player.stop()
+                    queue.apply(backup.checkpoint, startPlayback = backup.isPlayingOrRequested)
+                }
+                return LocalPrepareResult.Failed("手机端音频准备失败，电视将继续播放")
+            }
+            return LocalPrepareResult.Ready(
+                applyOnMain = { pausedPositionMs, startPlaying ->
+                    val clamped = pausedPositionMs.coerceAtLeast(0L)
+                    if (player.currentMediaItemIndex >= 0) {
+                        player.seekTo(player.currentMediaItemIndex, clamped)
+                    } else {
+                        player.seekTo(clamped)
+                    }
+                    if (startPlaying) {
+                        if (player.playbackState == Player.STATE_IDLE) player.prepare()
+                        player.play()
+                    } else {
+                        player.pause()
+                    }
+                },
+                rollbackOnMain = {
+                    player.pause()
+                    player.stop()
+                    queue.apply(backup.checkpoint, startPlayback = backup.isPlayingOrRequested)
+                },
+            )
+        }
+    }
+
+    private fun createTvConnectBackend(): TvConnectPlaybackBackend = object : TvConnectPlaybackBackend {
+        override fun captureSnapshot(): TvPlaybackRuntimeSnapshot = runOnMainSync(TvPlaybackRuntimeSnapshot()) {
+            val checkpoint = queue.capture()
+            val item = player.currentMediaItem
+            val pending = queue.pendingIntent(item?.playbackResourceId())
+            val transport = PlaybackTransport.read(player, pending)
+            val duration = player.duration.takeIf { it > 0L }
+                ?: item?.mediaMetadata?.durationMs?.takeIf { it > 0L }
+                ?: item?.track()?.duration?.takeIf { it > 0L }
+                ?: 0L
+            val quality = PlayerQuality.state.value
+                .takeIf { it.trackId == item?.track()?.id }
+                ?.served?.quality?.label.orEmpty()
+            TvPlaybackRuntimeSnapshot(
+                checkpoint = checkpoint,
+                queueGeneration = PlayerQueue.state.value.generation,
+                playing = transport.requested,
+                buffering = transport == PlaybackTransport.Buffering,
+                playbackState = player.playbackState,
+                durationMs = duration,
+                qualityLabel = quality,
+            )
+        }
+
+        override suspend fun verifyAndResolveTrack(slot: ConnectSlotWire): TvTrackVerification {
+            queueRestoreJob?.join()
+            runtimeBootstrapJob?.join()
+            if (!runtimeReady || playbackServiceDestroyed) {
+                return TvTrackVerification.Failed(
+                    TvTrackVerificationFailure(ConnectErrorReason.TV_NOT_READY, "电视播放服务尚未就绪"),
+                )
+            }
+            return verifyConnectTrackCompatibility(
+                slot = slot,
+                deviceLabel = "电视端",
+                preferences = library.preferences,
+                preference = playbackPreference(),
+                lx = lx,
+                scheduler = resolutionScheduler,
+                resources = resources,
+            )
+        }
+
+        override fun applyHandoffCheckpoint(
+            checkpoint: QueueCheckpoint,
+            startPlayback: Boolean,
+            prepareTargetResource: ((String) -> Unit)?,
+        ): TvPlaybackRuntimeSnapshot {
+            val preparedItems = checkpoint.arrangement.slots.map(QueueSlot::toMediaItem)
+            val targetIndex = checkpoint.arrangement.slots.indexOfFirst { it.id == checkpoint.currentId }
+            val targetResourceId = preparedItems.getOrNull(targetIndex)?.playbackResourceId()
+            if (targetResourceId != null) {
+                prepareTargetResource?.invoke(targetResourceId)
+            }
+            return runOnMainSync(TvPlaybackRuntimeSnapshot()) {
+                autoMix?.reset()
+                invalidateRecovery()
+                queue.apply(checkpoint, startPlayback = startPlayback, preparedItems = preparedItems)
+                if (!startPlayback) {
+                    player.pause()
+                }
+                queue.publish()
+                captureSnapshot()
+            }
+        }
+
+        override fun executePlaybackCommand(action: String, params: JSONObject): Boolean = runOnMainSync(false) {
+            // Do not pause a different track (or undo a user's pause) after a slow prepare.
+            if (params.has("expectedSlotId")) {
+                val item = player.currentMediaItem
+                val playing = PlaybackTransport.read(player, queue.pendingIntent(item?.playbackResourceId())).requested
+                if (queue.capture().currentId != params.optString("expectedSlotId") ||
+                    (params.has("expectedPlaying") && playing != params.optBoolean("expectedPlaying"))) return@runOnMainSync false
+            }
+            when (action) {
+                "play" -> {
+                    if (player.playbackState == Player.STATE_ENDED) player.seekToDefaultPosition()
+                    if (player.playbackState == Player.STATE_IDLE && player.currentMediaItem != null) player.prepare()
+                    player.play()
+                    true
+                }
+                "pause" -> {
+                    player.pause()
+                    true
+                }
+                "toggle" -> {
+                    val requested = PlaybackTransport.read(player, queue.pendingIntent(player.currentMediaItem?.playbackResourceId())).requested
+                    if (requested) {
+                        player.pause()
+                    } else {
+                        if (player.playbackState == Player.STATE_ENDED) player.seekToDefaultPosition()
+                        if (player.playbackState == Player.STATE_IDLE && player.currentMediaItem != null) player.prepare()
+                        player.play()
+                    }
+                    true
+                }
+                "seek" -> {
+                    val ms = params.optLong("positionMs", -1L)
+                    if (ms < 0L) false else {
+                        val idx = player.currentMediaItemIndex
+                        if (idx >= 0) player.seekTo(idx, ms) else player.seekTo(ms)
+                        true
+                    }
+                }
+                "next" -> {
+                    player.seekToNextMediaItem()
+                    true
+                }
+                "previous" -> {
+                    player.seekToPrevious()
+                    true
+                }
+                "shuffle" -> {
+                    val target = if (params.has("enabled")) params.optBoolean("enabled")
+                    else !queue.sessionPlayer.shuffleModeEnabled
+                    queue.sessionPlayer.shuffleModeEnabled = target
+                    true
+                }
+                "repeat" -> {
+                    val target = if (params.has("repeatMode")) params.optInt("repeatMode")
+                    else nextRepeatMode(queue.sessionPlayer.repeatMode)
+                    queue.sessionPlayer.repeatMode = target
+                    true
+                }
+                "insert_next", "append" -> {
+                    val trackJson = params.optJSONObject("track") ?: return@runOnMainSync false
+                    val track = runCatching { Track.fromJson(trackJson) }.getOrNull() ?: return@runOnMainSync false
+                    queue.insert(sanitizeTrackForConnectWire(track), PlaybackIntent.Normal, next = action == "insert_next")
+                    true
+                }
+                "select_slot" -> {
+                    val slotId = params.optString("slotId", "").trim()
+                    slotId.isNotEmpty() && queue.seek(slotId)
+                }
+                "move_slot" -> {
+                    val from = params.optInt("from", -1)
+                    val to = params.optInt("to", -1)
+                    val expected = params.optString("slotId", "")
+                    val snap = queue.snapshot()
+                    val move = snap.takeIf { expected.isEmpty() || it.slots.getOrNull(from)?.id == expected }?.move(from, to)
+                    move != null && queue.move(move)
+                }
+                "remove_slot" -> {
+                    val slotId = params.optString("slotId", "").trim()
+                    slotId.isNotEmpty() && queue.remove(slotId)
+                }
+                "clear_upcoming" -> queue.clearUpcoming()
+                else -> false
+            }
+        }
+    }
+
     override fun onDestroy() {
         CarDiagnostics.record("service.destroy")
         playbackServiceDestroyed = true
+        tvConnectBackend?.let { backend ->
+            (application as? CodaApplication)?.tvConnect?.connectHost?.detachBackend(backend)
+        }
+        tvConnectBackend = null
+        if (::connectController.isInitialized) {
+            PlaybackDeck.detach(connectController.remotePlayer)
+            connectController.close()
+        }
+        CodaConnectRouter.reset()
         PlayerQueue.listening.reset()
         if (::player.isInitialized) {
             sampleListening()

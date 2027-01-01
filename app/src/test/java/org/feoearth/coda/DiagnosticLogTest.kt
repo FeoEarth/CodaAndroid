@@ -240,4 +240,47 @@ class DiagnosticLogTest {
         assertEquals(0, page.getInt(16))
         assertEquals(listOf(error, error, oom), forwarded)
     }
+
+    @Test fun tvLogModuleLiveWindowAndZipAttachments() {
+        val queue = LogQueue()
+        val limit = 64 * 1024
+        val config = LogConfig()
+        val tvEntry = LogEntry(
+            System.currentTimeMillis(), LogModule.TV, LogLevel.INFO, "connect.server.start", 41890L,
+            "a".repeat(32), "b".repeat(16), null, "", null,
+        )
+        queue.offer(tvEntry, limit, remember = false, write = true)
+        val snap = queue.liveSnapshot(20, LogFilter())
+        assertEquals(1, snap.size)
+        assertEquals(LogModule.TV, snap.first().module)
+        val batch = queue.take(0)
+        queue.reset()
+        assertEquals(batch.weight, queue.bytes)
+        assertTrue(queue.liveSnapshot(20, LogFilter()).isEmpty())
+
+        // TV connect/control quotas stay independent and bounded.
+        val allowed = (1..200).count { queue.allow(config, LogModule.TV, "connect.pair.ok", LogLevel.INFO, 0) }
+        assertTrue(allowed in 1..64)
+
+        // ZIP export keeps coda.jsonl as the first entry and appends diagnostic attachments.
+        val store = LogStorage(files.newFolder())
+        store.append(listOf(tvEntry), config) { true }
+        val output = ByteArrayOutputStream()
+        val exported = LogStorage.export(
+            store.snapshot(),
+            LogFilter(module = LogModule.TV),
+            LogFormat.ZIP,
+            output,
+            attachments = linkedMapOf("environment.json" to """{"tvActive":"true"}"""),
+        ) { true }
+        assertEquals(1, exported)
+        val names = mutableListOf<String>()
+        ZipInputStream(output.toByteArray().inputStream()).use { zip ->
+            while (true) {
+                val e = zip.nextEntry ?: break
+                names += e.name
+            }
+        }
+        assertEquals(listOf("coda.jsonl", "environment.json"), names)
+    }
 }

@@ -138,7 +138,7 @@ internal class LogStorage(private val dir: File) {
 
         fun export(
             snapshot: List<Segment>, filter: LogFilter, format: LogFormat, output: OutputStream,
-            header: String? = null, valid: () -> Boolean,
+            header: String? = null, attachments: Map<String, String> = emptyMap(), valid: () -> Boolean,
         ): Int {
             var count = 0
             val sink = object : FilterOutputStream(output) {
@@ -164,6 +164,14 @@ internal class LogStorage(private val dir: File) {
                 if (!valid()) throw IOException("Log cleared during export")
                 writer.flush()
                 zip?.closeEntry()
+                if (zip != null && attachments.isNotEmpty()) {
+                    for ((entryName, body) in attachments) {
+                        if (!valid()) throw IOException("Log cleared during export")
+                        zip.putNextEntry(ZipEntry(entryName))
+                        zip.write(body.toByteArray(Charsets.UTF_8))
+                        zip.closeEntry()
+                    }
+                }
             }
             return count
         }

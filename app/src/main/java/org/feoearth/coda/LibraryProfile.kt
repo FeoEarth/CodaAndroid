@@ -131,6 +131,7 @@ private fun PlatformLibraryProfile(
         }
     }
 
+    val showTelevisionSource = wide && LocalRemoteTarget.current != null
     Box(Modifier.fillMaxSize()) {
         PullToRefreshBox(isRefreshing = refreshing, onRefresh = refreshLibrary, modifier = Modifier.fillMaxSize()) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -142,9 +143,10 @@ private fun PlatformLibraryProfile(
                 ) {
                     if (!wide) item(key = "profile title") {
                         Box(Modifier.padding(horizontal = inset)) {
-                            PageTitle(PhoneTab.Library.title) { SettingsGear(onSettings) }
+                            PageTitle(PhoneTab.Library.title) { TelevisionSourceButton(); SettingsGear(onSettings) }
                         }
                     }
+                    if (showTelevisionSource) item(key = "tv-source") { TelevisionSourceButton() }
                     item(key = "profile header") {
                         LibraryAccountHeader(
                             model = model,
@@ -830,7 +832,7 @@ internal fun CodaModel.profilePlaylistStatus(provider: MusicProvider = musicAcco
     subscriptionContent(CatalogKind.Playlists, provider).let { if (it.loading) "正在载入我的歌单" else it.error }
 
 @Composable
-private fun LoadScriptPlaylists(model: CodaModel, providers: List<MusicProvider>) {
+internal fun LoadScriptPlaylists(model: CodaModel, providers: List<MusicProvider>) {
     val visible = LocalPhoneTabVisible.current
     LaunchedEffect(visible, providers, model.subscriptionSessionVersion) {
         if (visible) providers.filter(PluginHub::isScript).forEach {

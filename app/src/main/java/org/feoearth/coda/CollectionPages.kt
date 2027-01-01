@@ -65,9 +65,11 @@ internal fun CollectionScreen(
     val content = model.collectionContent(entry)
     val card = model.catalogCard(entry)
     val dark = MaterialTheme.colorScheme.isDarkAppearance()
+    val tv = LocalTvEnvironment.current.active
+    val topClearance = if (wide && !tv) TabletTopClearance else 0.dp
     if (section != null) {
         LaunchedEffect(current, dark) { if (current) onColorScheme(dark) }
-        GlassPage(modifier.padding(top = if (wide) TabletTopClearance else 0.dp), MaterialTheme.colorScheme.background, tabVisible) {
+        GlassPage(modifier.padding(top = topClearance), MaterialTheme.colorScheme.background, tabVisible) {
             ArtistSectionPage(model, entry, section, Modifier.fillMaxSize(), bottom, wide, origin, back, openRelated)
         }
         return
@@ -92,7 +94,11 @@ internal fun CollectionScreen(
                 Box {
                     val background = Modifier.matchParentSize().glassSource(scene = inlineGlassScene)
                     if (wide) Spacer(background.background(colors.background)) else DetailBackdrop(appearance, background)
-                    Column(Modifier.fillMaxSize().statusBarsPadding().padding(top = if (wide) TabletTopClearance else 0.dp)) {
+                    Column(
+                        Modifier.fillMaxSize()
+                            .then(if (tv) Modifier else Modifier.statusBarsPadding())
+                            .padding(top = topClearance),
+                    ) {
                         if (showBack) CatalogBackBar(if (wide) "" else origin, back = back)
                         val remove: ((Track) -> Unit)? = if (editable &&
                             entry.provider.scriptPlatform()?.has("mutations@1", "updatePlaylistTracks") != false)
@@ -451,7 +457,7 @@ internal fun DetailPrimaryButton(
     val background = if (dark) Color.White else Color.Black
     Row(
         modifier.heightIn(min = 56.dp)
-            .clickable(null, pressIndication(PressFeedback.Card), enabled = enabled, role = Role.Button, onClick = action)
+            .tvControlOutline(CircleShape).clickable(null, pressIndication(PressFeedback.Card), enabled = enabled, role = Role.Button, onClick = action)
             .clip(CircleShape).background(background.copy(alpha = if (enabled) 1f else .35f))
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -473,7 +479,7 @@ internal fun DetailIconButton(
     val target = Modifier.size(56.dp).clip(CircleShape).semantics {
         contentDescription = label
         if (pending) stateDescription = "正在更新"
-    }.clickable(null, pressIndication(PressFeedback.Action), enabled = enabled && !pending, role = Role.Button) {
+    }.tvControlOutline(CircleShape).clickable(null, pressIndication(PressFeedback.Action), enabled = enabled && !pending, role = Role.Button) {
         if (checked != null) view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
         action()
     }

@@ -23,7 +23,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import okhttp3.HttpUrl
 import org.json.JSONObject
-import java.util.concurrent.CompletableFuture
+import java9.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
 
@@ -41,7 +41,7 @@ internal class PluginLoginPage(
     @Volatile private var transport: PluginPageTransport? = null
 
     companion object {
-        fun supported() = runCatching {
+        fun supported() = android.os.Build.VERSION.SDK_INT >= 24 && runCatching {
             WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) &&
                 WebViewFeature.isFeatureSupported(WebViewFeature.GET_COOKIE_INFO) &&
                 WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
@@ -66,13 +66,14 @@ internal class PluginLoginPage(
     }
 
     fun open(asset: String) {
-        if (!supported()) throw PluginFailure("unsupported", "当前 WebView 不支持独立登录页面或安全读取 Cookie，请更新 Android System WebView")
+        if (android.os.Build.VERSION.SDK_INT < 24 || !supported()) throw PluginFailure("unsupported", "当前 WebView 不支持独立登录页面或安全读取 Cookie，请更新 Android System WebView")
         dispatch { create(asset) }
         document.ready.awaitPage(20)
         check()
     }
 
     @SuppressLint("SetJavaScriptEnabled")
+    @androidx.annotation.RequiresApi(24)
     private fun create(asset: String) {
         val browser = WebView(ctx)
         view = browser

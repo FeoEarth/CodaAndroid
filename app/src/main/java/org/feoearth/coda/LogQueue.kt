@@ -6,6 +6,8 @@ internal class LogQueue {
     private val pending = ArrayDeque<LogEntry>()
     // The runtime probe displays references to the same already-sanitized records as the writer.
     private val recent = ArrayDeque<LogEntry>()
+    // Bounded hot ring buffer for live log viewers so LiveLogs avoids periodic disk flushes/rereads.
+    private val liveRecent = ArrayDeque<LogEntry>()
     private var resident = 0
     private var inFlight = 0
     private var recentBytes = 0
@@ -21,6 +23,23 @@ internal class LogQueue {
     val size get() = pending.size
 
     fun history(): List<LogEntry> = recent.toList()
+
+    /** Returns up to [limit] newest-first entries from the in-memory hot ring buffer matching [filter]. */
+    fun liveSnapshot(limit: Int, filter: LogFilter): List<LogEntry> {
+        if (liveRecent.isEmpty() || limit <= 0) return emptyList()
+        val count = limit.coerceAtMost(LIVE_WINDOW)
+        val results = ArrayList<LogEntry>(minOf(count, liveRecent.size))
+        for (index in liveRecent.lastIndex downTo 0) {
+            val entry = liveRecent[index]
+            if (filter.matches(entry)) {
+                results.add(entry)
+                if (results.size == count) break
+            }
+        }
+        return results
+    }
+
+    fun liveCount(): Int = liveRecent.size
 
     /** Per-second admission without unbounded maps of keys. Preserve a separate exception budget. */
     fun allow(config: LogConfig, module: LogModule, name: String, level: LogLevel, nowNs: Long): Boolean {
@@ -43,11 +62,18 @@ internal class LogQueue {
             // the host submits the command or the audio head starts advancing.
             if (sampled) {
                 val media = module == LogModule.AUTO || module == LogModule.MEDIA
-                val connection = media && (name.startsWith("bind.") || name.startsWith("unbind.") ||
-                    name.startsWith("connect.") || name == "disconnect")
+                val tvConnection = module == LogModule.TV && (
+                    name.startsWith("connect.server.") || name.startsWith("connect.pair.") ||
+                        name.startsWith("connect.ws.") || name.startsWith("connect.sse.") ||
+                        name.startsWith("connect.approval.") || name.startsWith("connect.nsd.")
+                )
+                val connection = tvConnection || (media && (name.startsWith("bind.") || name.startsWith("unbind.") ||
+                    name.startsWith("connect.") || name == "disconnect"))
                 val control = when (module) {
                     LogModule.AUTO, LogModule.MEDIA -> !name.startsWith("children") && !name.startsWith("subscribe") &&
                         !name.startsWith("item.") && !name.startsWith("search.")
+                    LogModule.TV -> name.startsWith("connect.handoff.") || name.startsWith("connect.sync.") ||
+                        name.startsWith("connect.login.") || name.startsWith("connect.diagnostics.")
                     LogModule.PERFORMANCE -> name.startsWith("player.")
                     LogModule.PLAYBACK -> name.startsWith("player.") || name.startsWith("resolve.")
                     else -> false
@@ -84,6 +110,8 @@ internal class LogQueue {
         }
         resident += entry.weight
         pending.addLast(entry)
+        if (liveRecent.size >= LIVE_WINDOW) liveRecent.removeFirst()
+        liveRecent.addLast(entry)
         return true
     }
 
@@ -120,6 +148,7 @@ internal class LogQueue {
         dropped = 0L
         pending.clear()
         recent.clear()
+        liveRecent.clear()
         resident = 0
         recentBytes = 0
         window = Long.MIN_VALUE
@@ -132,5 +161,6 @@ internal class LogQueue {
 
     companion object {
         const val BATCH = 32
+        const val LIVE_WINDOW = 160
     }
 }

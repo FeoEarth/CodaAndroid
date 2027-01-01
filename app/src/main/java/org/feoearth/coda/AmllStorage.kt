@@ -16,8 +16,6 @@ import okhttp3.Request
 import okhttp3.Response
 import java.io.File
 import java.io.IOException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -97,7 +95,7 @@ internal class AmllStorage(
                         val temp = File.createTempFile("amll-", ".tmp", disk.parentFile)
                         try {
                             temp.writeBytes(bytes)
-                            Files.move(temp.toPath(), disk.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+                            StorageFiles.move(temp, disk)
                         } finally { temp.delete() }
                     } catch (_: IOException) { /* The in-memory index is still usable. */ }
                 }

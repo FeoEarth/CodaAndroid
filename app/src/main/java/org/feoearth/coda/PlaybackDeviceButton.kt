@@ -39,26 +39,176 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.testTag
 
 @Composable
-internal fun AudioOutputButton(iconOnly: Boolean = false, enabled: Boolean = true) {
+internal fun AudioOutputButton(
+    iconOnly: Boolean = false,
+    enabled: Boolean = true,
+    model: CodaModel? = null,
+    routeOverride: CodaConnectRouteState? = null,
+    savedTvsOverride: List<SavedTvEndpoint>? = null,
+    onSwitchToTv: ((SavedTvEndpoint) -> Unit)? = null,
+    onSwitchToLocal: (() -> Unit)? = null,
+    onDisconnectTv: (() -> Unit)? = null,
+    playerUtility: Boolean = false,
+) {
     val context = LocalContext.current
     val devices by PlaybackOutput.devices.collectAsState()
-    val name = devices.map(PlaybackDevice::name).distinct().joinToString("、")
-    val icon = devices.first().kind
-    val tablet = LocalConfiguration.current.smallestScreenWidthDp >= 600
+    val localName = devices.map(PlaybackDevice::name).distinct().joinToString("、")
+    val localIcon = devices.first().kind
+    val tv = LocalTvEnvironment.current.active
+    val tablet = !tv && LocalConfiguration.current.smallestScreenWidthDp >= 600
     val ink = if (iconOnly) LocalContentColor.current else Color.White.copy(alpha = .85f)
-    val modifier = if (iconOnly) Modifier.size(32.dp, 36.dp) else Modifier.sizeIn(minWidth = 44.dp, minHeight = 44.dp)
-    Row(modifier.clip(RoundedCornerShape(12.dp))
-        .clickable(enabled = enabled, role = Role.Button, onClickLabel = "选择播放设备") { showPlaybackDevices(context) }
-        .semantics { if (iconOnly) contentDescription = "当前播放设备：$name" }
-        .padding(horizontal = if (iconOnly) 0.dp else 8.dp),
-        horizontalArrangement = if (iconOnly) Arrangement.Center else Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        PlaybackDeviceGlyph(icon, tablet, ink.copy(alpha = if (enabled) ink.alpha else .4f),
-            Modifier.size(if (iconOnly) 20.5.dp else 24.dp).padding(2.dp))
-        if (!iconOnly) Text(name, color = ink, fontSize = 13.sp, fontWeight = FontWeight.Medium,
-            maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val modifier = if (playerUtility) Modifier.size(44.dp)
+        else if (iconOnly) Modifier.size(32.dp, 36.dp) else Modifier.sizeIn(minWidth = 44.dp, minHeight = 44.dp)
+
+    val tvRemote = if (!tv) remember { CodaApplication.currentOrNull()?.tvRemote } else null
+    val menu = rememberCodaMenuState("audio-output")
+    val remote = LocalPlayerRemote.current
+    val controlTarget = LocalRemoteTarget.current
+
+    if (menu.expanded && tvRemote != null) {
+        DisposableEffect(tvRemote) {
+            tvRemote.retainDiscovery()
+            onDispose { tvRemote.releaseDiscovery() }
+        }
+    }
+    val liveRoute by CodaConnectRouter.state.collectAsState()
+    val route = routeOverride ?: liveRoute
+    val savedTvs = savedTvsOverride ?: tvRemote?.savedTvs?.collectAsState()?.value.orEmpty()
+    val discoveredTvs = tvRemote?.discoveredTvs?.collectAsState()?.value.orEmpty()
+
+    val isRemoteOrSwitching = !tv && route.phase != CodaConnectPhase.Local
+    val displayIcon = when {
+        tv && localIcon == PlaybackDeviceKind.Local -> PlaybackDeviceKind.Display
+        !tv && route.isRemote -> PlaybackDeviceKind.Display
+        !tv && route.isSwitching && !route.switchingToLocal -> PlaybackDeviceKind.Display
+        else -> localIcon
+    }
+    val displayName = when {
+        tv -> localName
+        route.isSwitching -> route.switchingLabel
+        route.isReconnecting && route.activeTv != null -> "${route.activeTv.tvName} · 重连中"
+        route.isRemote && route.activeTv != null -> route.activeTv.tvName
+        else -> localName
+    }
+    val switchToTvAction: (SavedTvEndpoint) -> Unit = onSwitchToTv ?: { saved -> model?.switchPlaybackToTv(saved) }
+    val switchToLocalAction: () -> Unit = onSwitchToLocal ?: { model?.switchPlaybackToLocal() }
+    val disconnectTvAction: () -> Unit = onDisconnectTv ?: { model?.disconnectConnectTv() }
+
+    Box {
+        Row(modifier.clip(RoundedCornerShape(12.dp))
+            .testTag("audioOutputButton")
+            .clickable(enabled = enabled, role = Role.Button, onClickLabel = "选择播放设备") {
+                if (tv || (tvRemote == null && savedTvsOverride == null)) showPlaybackDevices(context) else menu.open()
+            }
+            .semantics { contentDescription = "当前播放设备：$displayName" }
+            .padding(horizontal = if (iconOnly) 0.dp else 8.dp),
+            horizontalArrangement = if (iconOnly) Arrangement.Center else Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            if (!tv && (route.isSwitching || route.isReconnecting)) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(if (iconOnly) 15.dp else 16.dp),
+                    color = ink,
+                    strokeWidth = 1.6.dp,
+                )
+            } else {
+                PlaybackDeviceGlyph(
+                    displayIcon,
+                    tablet,
+                    ink.copy(alpha = if (enabled) ink.alpha else .4f),
+                    Modifier.size(if (iconOnly) 20.5.dp else 24.dp).padding(2.dp),
+                )
+            }
+            if (!iconOnly) Text(
+                displayName,
+                color = ink,
+                fontSize = 13.sp,
+                fontWeight = if (isRemoteOrSwitching) FontWeight.SemiBold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        if (!tv && (tvRemote != null || savedTvsOverride != null)) {
+            CodaMenu(menu, "播放设备", width = 264.dp) {
+                val localSelected = route.phase == CodaConnectPhase.Local
+                val localTitle = if (route.isSwitching && route.switchingToLocal) {
+                    "本机（切回中…）"
+                } else {
+                    "本机（$localName）"
+                }
+                CodaMenuItem(
+                    title = localTitle,
+                    selected = localSelected,
+                    enabled = !route.isSwitching,
+                ) {
+                    menu.dismiss()
+                    if (route.isRemote) switchToLocalAction()
+                }
+                CodaMenuItem("系统音频输出") {
+                    menu.dismiss()
+                    showPlaybackDevices(context)
+                }
+                if (savedTvs.isNotEmpty() || route.isRemote) {
+                    CodaMenuDivider()
+                }
+                savedTvs.forEach { saved ->
+                    val isActive = route.isRemote && route.activeTv?.deviceId == saved.deviceId
+                    val isTargetSwitching = route.isSwitching && route.targetTv?.deviceId == saved.deviceId
+                    val itemTitle = when {
+                        isTargetSwitching -> "${saved.tvName}（切换中…）"
+                        isActive && route.isReconnecting -> "${saved.tvName}（重连中…）"
+                        isActive -> "${saved.tvName}（当前播放）"
+                        else -> saved.tvName
+                    }
+                    CodaMenuItem(
+                        title = itemTitle,
+                        icon = TvIcons.Tv,
+                        selected = isActive,
+                        enabled = !route.isSwitching,
+                    ) {
+                        menu.dismiss()
+                        switchToTvAction(saved)
+                    }
+                }
+                if (route.isRemote && route.activeTv != null) {
+                    CodaMenuItem("断开与「${route.activeTv.tvName}」的连接") {
+                        menu.dismiss()
+                        disconnectTvAction()
+                    }
+                }
+                CodaMenuDivider()
+                val unsaved = discoveredTvs.filter { d -> savedTvs.none { it.endpointKey == d.endpointKey } }
+                unsaved.forEach { item ->
+                    CodaMenuItem("配对电视：${item.serviceName}", icon = TvIcons.Tv) {
+                        menu.dismiss()
+                        remote?.devices(item)
+                    }
+                }
+                if (controlTarget != null) {
+                    CodaMenuItem("打开「${controlTarget.tvName}」遥控器", icon = TvIcons.Remote) {
+                        menu.dismiss()
+                        remote?.open(controlTarget)
+                    }
+                    if (!route.isRemote && route.phase == CodaConnectPhase.Local) {
+                        CodaMenuItem("在本机接续电视播放", icon = TvIcons.Phone) {
+                            menu.dismiss()
+                            model?.switchPlaybackToLocal(controlTarget.deviceId)
+                        }
+                    }
+                }
+                CodaMenuItem("电视遥控与配对…", icon = TvIcons.Tv) {
+                    menu.dismiss()
+                    remote?.devices()
+                }
+            }
+        }
     }
 }
 

@@ -51,7 +51,8 @@ internal class CodaWorker(
                     schedule(args.getInt(0), if (method == "timer") args.optLong(1).coerceIn(0L, 86_400_000L) else null)
                     "{}"
                 }
-                "settle", "sources.register", "log", "storage.get", "storage.set", "storage.keys",
+                "log" -> "{}"
+                "settle", "sources.register", "storage.get", "storage.set", "storage.keys",
                 "secrets.get", "secrets.set", "cookies.list", "cookies.set",
                 "cookies.remove", "ui.toast", "net.fetch", "net.upload", "ui.webSession", "ui.page", "ui.openExternal",
                 "files.pick", "files.describe", "files.read" -> request(method, id, raw.toByteArray())

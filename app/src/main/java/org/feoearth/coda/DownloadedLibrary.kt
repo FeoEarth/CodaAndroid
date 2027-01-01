@@ -262,7 +262,7 @@ internal enum class DownloadSort(val title: String) {
 
 private val spaces = Regex("\\s+")
 private val libraryTextCache = FastLruCache<String, String>(2048, clearOnLowMemory = true)
-private val zhCollator = ThreadLocal.withInitial { Collator.getInstance(Locale.SIMPLIFIED_CHINESE) }
+private val zhCollator = threadLocalValue { Collator.getInstance(Locale.SIMPLIFIED_CHINESE) }
 private val collationKeyCache = FastLruCache<String, CollationKey>(4096, clearOnLowMemory = true)
 
 private fun zhCollationKey(text: String): CollationKey {

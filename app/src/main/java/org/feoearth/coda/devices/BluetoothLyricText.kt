@@ -28,9 +28,9 @@ private fun wide(code: Int) = when (code) {
 private fun kind(code: Int) = when {
     Character.isWhitespace(code) || Character.isSpaceChar(code) -> SPACE
     code < 0x10000 && code.toChar() in "'’‐‑-" -> CONNECTOR
-    Character.isLetterOrDigit(code) -> when (Character.UnicodeScript.of(code)) {
-        Character.UnicodeScript.HAN, Character.UnicodeScript.HIRAGANA, Character.UnicodeScript.KATAKANA,
-        Character.UnicodeScript.HANGUL, Character.UnicodeScript.BOPOMOFO -> EAST_ASIAN
+    Character.isLetterOrDigit(code) -> when (scriptName(code)) {
+        "HAN", "HIRAGANA", "KATAKANA",
+        "HANGUL", "BOPOMOFO" -> EAST_ASIAN
         else -> WORD
     }
     Character.getType(code) == Character.OTHER_PUNCTUATION.toInt() ||

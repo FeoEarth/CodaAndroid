@@ -130,7 +130,7 @@ internal class LxScriptHost(
     @Volatile private var approval: CustomSourceApprovalRequired? = null
     private var totalOperations = 0
     private var deadline = Long.MAX_VALUE
-    private val timers = PriorityQueue<Timer>(compareBy(Timer::at))
+    private val timers = PriorityQueue<Timer>(11, compareBy(Timer::at))
     private val requests = ArrayDeque<Pair<String, JSONObject>>()
     private val cancelled = mutableSetOf<String>()
 

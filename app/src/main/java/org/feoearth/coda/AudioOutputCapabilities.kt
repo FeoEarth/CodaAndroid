@@ -7,7 +7,6 @@ import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioManager
-import android.media.AudioRouting
 import android.media.AudioTrack
 import android.media.MediaRouter
 import android.media.Spatializer
@@ -131,7 +130,11 @@ internal fun playbackDevice(type: Int, product: String): PlaybackDevice {
 }
 
 @Suppress("DEPRECATION")
-internal fun legacyPlaybackDevice(deviceType: Int, name: String): PlaybackDevice = when (deviceType) {
+private val MediaRouter.RouteInfo.compatDeviceType: Int?
+    get() = if (Build.VERSION.SDK_INT >= 24) deviceType else null
+
+@Suppress("DEPRECATION")
+internal fun legacyPlaybackDevice(deviceType: Int?, name: String): PlaybackDevice = when (deviceType) {
     MediaRouter.RouteInfo.DEVICE_TYPE_BLUETOOTH -> playbackDevice(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, name)
     MediaRouter.RouteInfo.DEVICE_TYPE_TV -> playbackDevice(AudioDeviceInfo.TYPE_HDMI, name)
     else -> PlaybackDevice(name, PlaybackDeviceKind.Speaker)
@@ -172,13 +175,11 @@ internal object PlaybackOutput {
         eightChannelSpatializationSupported: Boolean = false,
         formatProbe: ((AudioSpecification) -> Boolean)? = null,
     ) {
-        routeGeneration += 1L
         val channels = devices.minOfOrNull { device ->
             maxOf(device.channelCounts.maxOrNull() ?: 0, device.channelMasks.maxOfOrNull(Integer::bitCount) ?: 0,
                 device.channelIndexMasks.maxOfOrNull(Integer::bitCount) ?: 0).takeIf { it > 0 } ?: 2
         } ?: 2
-        formatSpatializationProbe = formatProbe
-        state.value = AudioOutputCapabilities(
+        val nextState = AudioOutputCapabilities(
             channels = channels,
             routeSignature = devices.map { "${it.id}:${it.type}" }.sorted().joinToString("|")
                 .ifEmpty { remote?.let { "remote:${it.kind}:${it.name}" } ?: "default" },
@@ -189,8 +190,13 @@ internal object PlaybackOutput {
             spatializerSupportsMultichannel = multichannelSpatializationSupported,
             spatializerSupportsEightChannel = eightChannelSpatializationSupported,
         )
-        output.value = devices.map { playbackDevice(it.type, it.productName.toString()) }.distinct()
+        val nextOutput = devices.map { playbackDevice(it.type, it.productName.toString()) }.distinct()
             .ifEmpty { listOf(remote ?: playbackDevice(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, "")) }
+        formatSpatializationProbe = formatProbe
+        val changed = nextState != state.value || nextOutput != output.value
+        if (changed) routeGeneration += 1L
+        state.value = nextState
+        output.value = nextOutput
     }
 }
 
@@ -208,6 +214,15 @@ internal class PlaybackRouteMonitor(context: Context, private val handler: Handl
     // a just-removed port while its stale handle is still returned by getRoutedDevice().
     private var activePort: Int? = null
     private var removedPort: Int? = null
+    private var selectedRouteKey: String? = null
+    private data class SpatializerProbeKey(
+        val routeSignature: String,
+        val available: Boolean,
+        val enabled: Boolean,
+        val immersiveLevel: Int,
+    )
+    private var cachedSpatializerKey: SpatializerProbeKey? = null
+    private var cachedSpatializerState: SpatializerState? = null
     private data class SpatializerState(
         val available: Boolean = false,
         val enabled: Boolean = false,
@@ -220,12 +235,13 @@ internal class PlaybackRouteMonitor(context: Context, private val handler: Handl
 
     private var spatializerStateListener: Any? = null
     @Volatile private var closed = false
-    private val listener = AudioRouting.OnRoutingChangedListener { routing ->
+    private val listener = AudioTrack.OnRoutingChangedListener { routing ->
         if (routing == track) refresh()
     }
     private val devices = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
             if (addedDevices.any { it.id == removedPort }) removedPort = null
+            invalidateSpatializerCache()
             refresh()
         }
         override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
@@ -234,19 +250,33 @@ internal class PlaybackRouteMonitor(context: Context, private val handler: Handl
             if (activePort in removed) removedPort = activePort
             confirmed = confirmed.filter { it.id !in removed }
             BluetoothLyrics.removed(removed)
+            invalidateSpatializerCache()
             refresh()
         }
     }
     private val legacy = object : MediaRouter.SimpleCallback() {
         override fun onRouteSelected(router: MediaRouter, type: Int, info: MediaRouter.RouteInfo) {
             confirmed = emptyList()
+            selectedRouteKey = routeKey(router, info)
+            invalidateSpatializerCache()
             refresh()
         }
         override fun onRouteUnselected(router: MediaRouter, type: Int, info: MediaRouter.RouteInfo) {
             confirmed = emptyList()
+            selectedRouteKey = null
+            invalidateSpatializerCache()
             refresh()
         }
-        override fun onRouteChanged(router: MediaRouter, info: MediaRouter.RouteInfo) = refresh()
+        override fun onRouteChanged(router: MediaRouter, info: MediaRouter.RouteInfo) {
+            val selected = runCatching { router.getSelectedRoute(MediaRouter.ROUTE_TYPE_LIVE_AUDIO) }.getOrNull()
+            if (selected != info) return
+            val nextKey = routeKey(router, info)
+            // MediaRouter fires onRouteChanged for every media volume step; ignore volume-only updates.
+            if (nextKey == selectedRouteKey) return
+            selectedRouteKey = nextKey
+            invalidateSpatializerCache()
+            refresh()
+        }
     }
 
     init {
@@ -314,16 +344,24 @@ internal class PlaybackRouteMonitor(context: Context, private val handler: Handl
                 emptyList()
             }
         } else emptyList()
-        val remote = try {
+        val selectedRoute = try {
             router?.getSelectedRoute(MediaRouter.ROUTE_TYPE_LIVE_AUDIO)
+        } catch (_: Exception) {
+            null
+        }
+        selectedRouteKey = if (router != null && selectedRoute != null) routeKey(router, selectedRoute) else null
+        val remote = try {
+            selectedRoute
                 ?.takeIf { it != router?.defaultRoute }
-                ?.let { route -> route.name?.toString()?.takeIf(String::isNotBlank)?.let { legacyPlaybackDevice(route.deviceType, it) } }
+                ?.let { route -> route.name?.toString()?.takeIf(String::isNotBlank)?.let { legacyPlaybackDevice(route.compatDeviceType, it) } }
         } catch (_: Exception) {
             null
         }
         val current = routed.ifEmpty { prospective.ifEmpty { if (remote == null) confirmed else emptyList() } }
+        val routeSignature = current.map { "${it.id}:${it.type}" }.sorted().joinToString("|")
+            .ifEmpty { remote?.let { "remote:${it.kind}:${it.name}" } ?: "default" }
         val spatializerState = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S_V2) {
-            readSpatializerState()
+            readSpatializerState(routeSignature)
         } else SpatializerState()
         PlaybackOutput.update(
             current,
@@ -346,9 +384,19 @@ internal class PlaybackRouteMonitor(context: Context, private val handler: Handl
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S_V2) unregisterSpatializerStateListener()
         track = null
         decks.clear()
+        selectedRouteKey = null
+        invalidateSpatializerCache()
         BluetoothLyrics.resetRoute()
         vehicle?.routed(null)
         PlaybackOutput.update(emptyList())
+    }
+
+    private fun routeKey(router: MediaRouter, info: MediaRouter.RouteInfo): String =
+        "${info == router.defaultRoute}|${info.compatDeviceType}|${info.name}"
+
+    private fun invalidateSpatializerCache() {
+        cachedSpatializerKey = null
+        cachedSpatializerState = null
     }
 
     private fun supportedOutputChannels(device: AudioDeviceInfo): Int =
@@ -356,11 +404,15 @@ internal class PlaybackRouteMonitor(context: Context, private val handler: Handl
             device.channelIndexMasks.maxOfOrNull(Integer::bitCount) ?: 0).takeIf { it > 0 } ?: 2
 
     @RequiresApi(Build.VERSION_CODES.S_V2)
-    private fun readSpatializerState(): SpatializerState {
+    private fun readSpatializerState(routeSignature: String): SpatializerState {
         val spatializer = spatializerOrNull() ?: return SpatializerState()
         val available = try { spatializer.isAvailable } catch (_: Exception) { false }
         val enabled = try { spatializer.isEnabled } catch (_: Exception) { false }
         val immersiveLevel = try { spatializer.immersiveAudioLevel } catch (_: Exception) { 0 }
+        val key = SpatializerProbeKey(routeSignature, available, enabled, immersiveLevel)
+        if (key == cachedSpatializerKey) {
+            cachedSpatializerState?.let { return it }
+        }
         val active = available && enabled && immersiveLevel > 0
         val probe: ((AudioSpecification) -> Boolean)? = spatializer.takeIf { active }?.let { activeSpatializer ->
             { spec -> canSpatialize(activeSpatializer, spec) }
@@ -375,7 +427,10 @@ internal class PlaybackRouteMonitor(context: Context, private val handler: Handl
             mime = "audio/raw", sampleRate = 48_000, bitsPerSample = 16, channels = 8,
         )) == true
         return SpatializerState(available, enabled, immersiveLevel, stereoSupported, multichannelSupported,
-            eightChannelSupported, probe)
+            eightChannelSupported, probe).also {
+            cachedSpatializerKey = key
+            cachedSpatializerState = it
+        }
     }
 
     @RequiresApi(Build.VERSION_CODES.S_V2)
@@ -386,10 +441,16 @@ internal class PlaybackRouteMonitor(context: Context, private val handler: Handl
         val spatializer = spatializerOrNull() ?: return
         val listener = object : Spatializer.OnSpatializerStateChangedListener {
             override fun onSpatializerAvailableChanged(spatializer: Spatializer, available: Boolean) {
-                handler.post(::refresh)
+                handler.post {
+                    invalidateSpatializerCache()
+                    refresh()
+                }
             }
             override fun onSpatializerEnabledChanged(spatializer: Spatializer, enabled: Boolean) {
-                handler.post(::refresh)
+                handler.post {
+                    invalidateSpatializerCache()
+                    refresh()
+                }
             }
         }
         spatializerStateListener = listener

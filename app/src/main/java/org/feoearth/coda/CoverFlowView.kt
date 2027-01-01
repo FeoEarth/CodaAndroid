@@ -5,6 +5,7 @@ package org.feoearth.coda
 import android.os.Build
 import android.os.SystemClock
 import android.view.HapticFeedbackConstants
+import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -12,9 +13,12 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,6 +43,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,11 +63,18 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.nativeKeyCode
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -73,6 +85,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -81,6 +94,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -112,6 +126,8 @@ internal fun CoverFlowView(
     val density = LocalDensity.current
     val context = LocalContext.current
     val view = LocalView.current
+    val tv = LocalTvEnvironment.current
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val scope = rememberCoroutineScope()
     val floorColor = CoverFlowReflection.floorColor(darkTheme)
 
@@ -130,6 +146,9 @@ internal fun CoverFlowView(
     val finger = remember { mutableStateOf<Float?>(null) }
     val position = remember { derivedStateOf { finger.value ?: springPosition.value } }
     val motionJob = remember { CoverFlowAnimatorJob() }
+    // A burst of D-pad/trackpad events can arrive before the spring moves one pixel.
+    // Accumulate steps on the destination, never on the rounded, still-moving frame.
+    var requestedIndex by remember { mutableIntStateOf(initialIndex) }
     val controlsAlpha = remember { Animatable(if (showsControls) 1f else 0f) }
     val controlsVisible by remember { derivedStateOf { controlsAlpha.value > .005f } }
     val ticker = remember { CoverFlowTicker(initialIndex) }
@@ -178,6 +197,13 @@ internal fun CoverFlowView(
         }
         if (!rowChanged && !focusChanged && !pendingPlacement) return@LaunchedEffect
 
+        if (tv.active && placed && !focusChanged && !pendingPlacement &&
+            placedItems.size == items.size && items.indices.all { placedItems[it].id == items[it].id }
+        ) {
+            // Playback metadata can refresh while the row is coasting.
+            placedItems = items
+            return@LaunchedEffect
+        }
         val restoreInitial = !placed || focusChanged
         val targetIdx = coverFlowFocusIndex(
             items = items,
@@ -192,6 +218,7 @@ internal fun CoverFlowView(
         placedFocusKey = focusKey
         placedInitialId = initialId
         pendingPlacement = false
+        requestedIndex = targetIdx
         springPosition.snapTo(targetIdx.toFloat())
         finger.value = null
         ticker.index = targetIdx
@@ -219,7 +246,8 @@ internal fun CoverFlowView(
     }
 
     // Bounded, deduplicated, stale-cancelling prefetch using unified Coil cache keys.
-    val prefetcher = rememberCoverFlowPrefetchQueue(context)
+    val artworkPx = if (tv.active) tv.coverFlowDecodePixels else CoverFlowArtworkSpec.ARTWORK_PX
+    val prefetcher = rememberCoverFlowPrefetchQueue(context, artworkPx)
     val focusedIndex by remember(items) {
         derivedStateOf {
             if (items.isEmpty()) 0 else position.value.roundToInt().coerceIn(0, items.lastIndex)
@@ -230,8 +258,10 @@ internal fun CoverFlowView(
         val currentItems = latestItems
         if (currentItems.isEmpty()) return
         val clamped = targetIndex.coerceIn(0f, currentItems.lastIndex.toFloat())
-        publishFocus(clamped)
-        motionJob.replace(scope) {
+        requestedIndex = clamped.roundToInt()
+        val velocity = if (tv.active && fromPosition == null) springPosition.velocity else velocitySlotsPerSec
+        if (!tv.active) publishFocus(clamped)
+        motionJob.replace(scope, retarget = tv.active && fromPosition == null && !reduced) {
             fromPosition?.let { springPosition.snapTo(it) }
             finger.value = null
             if (reduced) {
@@ -242,7 +272,7 @@ internal fun CoverFlowView(
                     springPosition.snapTo(clamped)
                 } else {
                     val stiffness = CoverFlowPhysics.springStiffness(distance)
-                    val initialVel = CoverFlowPhysics.clampedInitialVelocity(velocitySlotsPerSec, distance)
+                    val initialVel = CoverFlowPhysics.clampedInitialVelocity(velocity, distance)
                     springPosition.animateTo(
                         targetValue = clamped,
                         animationSpec = spring(
@@ -255,6 +285,12 @@ internal fun CoverFlowView(
                 }
             }
         }
+    }
+
+    fun stepBy(steps: Int) {
+        if (isDragging || latestItems.isEmpty()) return
+        val target = (requestedIndex + steps).coerceIn(0, latestItems.lastIndex)
+        if (target != requestedIndex) moveTo(target.toFloat())
     }
 
     fun handleTap(index: Int) {
@@ -282,18 +318,18 @@ internal fun CoverFlowView(
         val visibleRange by remember(geometry, items.size) {
             derivedStateOf { geometry.visibleRange(position.value, items.size) }
         }
-        LaunchedEffect(items, focusedIndex, visibleRange, prefetcher) {
+        LaunchedEffect(items, focusedIndex, visibleRange, prefetcher, artworkPx) {
             val prioritized = CoverFlowArtworkSpec.prioritizedWindow(items, focusedIndex, visible = visibleRange)
             if (prioritized.isEmpty()) {
                 prefetcher.cancelAll()
             } else {
                 val desired = withContext(Dispatchers.IO) {
-                    prioritized.map { raw -> CoverFlowArtworkSpec.resolve(context, raw) }
+                    prioritized.map { raw -> CoverFlowArtworkSpec.resolve(context, raw, artworkPx) }
                 }
                 prefetcher.updateWindow(desired)
             }
         }
-        val captionIndices by remember(items) {
+        val captionIndicesState = remember(items) {
             derivedStateOf {
                 coverFlowCaptionBlend(position.value, items.size)?.let { it.fromIndex to it.toIndex }
             }
@@ -301,10 +337,64 @@ internal fun CoverFlowView(
         val captionProgressState = remember(items) {
             derivedStateOf { coverFlowCaptionBlend(position.value, items.size)?.progress ?: 0f }
         }
+        val latestHandleTap by rememberUpdatedState(::handleTap)
+
+        val stageInteraction = remember { MutableInteractionSource() }
+        val stageFocused by stageInteraction.collectIsFocusedAsState()
+        val scrollStepper = remember { TvStepAccumulator(stepThreshold = 0.75f) }
+
+        val tvStageModifier = if (!tv.active) Modifier else Modifier
+            .onPreviewKeyEvent { keyEvent ->
+                if (keyEvent.type != KeyEventType.KeyDown || latestItems.isEmpty()) return@onPreviewKeyEvent false
+                val dir = if (rtl) -1 else 1
+                when (keyEvent.key.nativeKeyCode) {
+                    AndroidKeyEvent.KEYCODE_DPAD_LEFT -> {
+                        val step = if (keyEvent.nativeKeyEvent.repeatCount > 5) 2 else 1
+                        stepBy(-step * dir)
+                        true
+                    }
+                    AndroidKeyEvent.KEYCODE_DPAD_RIGHT -> {
+                        val step = if (keyEvent.nativeKeyEvent.repeatCount > 5) 2 else 1
+                        stepBy(step * dir)
+                        true
+                    }
+                    AndroidKeyEvent.KEYCODE_DPAD_CENTER,
+                    AndroidKeyEvent.KEYCODE_ENTER,
+                    AndroidKeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                        if (keyEvent.nativeKeyEvent.repeatCount == 0) latestItems.getOrNull(requestedIndex)?.let { latestOnOpen(it) }
+                        true
+                    }
+                    AndroidKeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
+                        latestItems.getOrNull(requestedIndex)?.let { latestOnPlay(it) }
+                        true
+                    }
+                    else -> false
+                }
+            }
+            .focusable(interactionSource = stageInteraction)
+            .pointerInput(items.size, rtl) {
+                if (items.isEmpty()) return@pointerInput
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        if (event.type == PointerEventType.Scroll) {
+                            val delta = event.changes.firstOrNull()?.scrollDelta ?: Offset.Zero
+                            val primary = if (abs(delta.x) > abs(delta.y)) delta.x else delta.y
+                            val steps = scrollStepper.feed(primary)
+                            if (steps != 0) {
+                                val dir = if (rtl) -1 else 1
+                                stepBy(steps * dir)
+                                event.changes.forEach { it.consume() }
+                            }
+                        }
+                    }
+                }
+            }
 
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .then(tvStageModifier)
                 .pointerInput(geometry, items.size) {
                     if (items.isEmpty()) return@pointerInput
                     val velocityTracker = VelocityTracker()
@@ -363,6 +453,30 @@ internal fun CoverFlowView(
                         derivedStateOf { abs(index.toFloat() - position.value) < 0.5f }
                     }
 
+                    val title = item.title
+                    val subtitle = item.subtitle
+                    val showFocusRim = tv.active && stageFocused && isNearCenter && !TvRemoteCursor.visible
+                    val faceModifier = remember(title, subtitle, index, interaction, showFocusRim, darkTheme) {
+                        Modifier
+                            .then(
+                                if (showFocusRim) {
+                                    Modifier.border(
+                                        width = 3.dp,
+                                        color = if (darkTheme) Color.White.copy(alpha = 0.92f) else CodaRed,
+                                    )
+                                } else Modifier,
+                            )
+                            .semantics {
+                                contentDescription = "$title, $subtitle"
+                            }
+                            .clickable(
+                                interactionSource = interaction,
+                                indication = null,
+                                role = Role.Button,
+                                onClick = { latestHandleTap(index) },
+                            )
+                    }
+
                     Box(
                         modifier = Modifier
                             .zIndex(coverFlowZIndex(index, focusedIndex))
@@ -401,16 +515,9 @@ internal fun CoverFlowView(
                                 sideDp = sideDp,
                                 reflectionHeightDp = reflectionHeightDp,
                                 darkTheme = darkTheme,
-                                faceModifier = Modifier
-                                    .semantics {
-                                        contentDescription = "${item.title}, ${item.subtitle}"
-                                    }
-                                    .clickable(
-                                        interactionSource = interaction,
-                                        indication = null,
-                                        role = Role.Button,
-                                        onClick = { handleTap(index) },
-                                    ),
+                                faceModifier = faceModifier,
+                                simplifiedReflection = tv.lowEndTv || tv.lowMemory,
+                                artworkPx = artworkPx,
                             )
                         }
 
@@ -434,37 +541,60 @@ internal fun CoverFlowView(
 
             // Adjacent captions crossfade continuously instead of replacing text at an index boundary.
             if (items.isNotEmpty()) {
-                val (fromIndex, toIndex) = captionIndices ?: (0 to 0)
-                val fromItem = items[fromIndex]
-                val toItem = items[toIndex]
                 val captionTopDp = with(density) { (geometry.centerY + geometry.side / 2f).toDp() } + 14.dp
                 val maxCaptionWidth = (contentWidthDp - 160.dp)
                     .coerceAtLeast(160.dp)
                     .coerceAtMost(contentWidthDp)
-                Box(
-                    modifier = Modifier.fillMaxSize().absoluteOffset(x = centerOffsetDp).padding(top = captionTopDp),
-                    contentAlignment = Alignment.TopCenter,
-                ) {
-                    CoverFlowCaption(
-                        title = fromItem.title,
-                        subtitle = fromItem.subtitle,
-                        darkTheme = darkTheme,
-                        modifier = Modifier
-                            .widthIn(max = maxCaptionWidth)
-                            .graphicsLayer { alpha = (1f - captionProgressState.value) * controlsAlpha.value },
-                    )
-                    if (toIndex != fromIndex) {
-                        CoverFlowCaption(
-                            title = toItem.title,
-                            subtitle = toItem.subtitle,
-                            darkTheme = darkTheme,
-                            modifier = Modifier
-                                .widthIn(max = maxCaptionWidth)
-                                .graphicsLayer { alpha = captionProgressState.value * controlsAlpha.value },
-                        )
-                    }
-                }
+                CoverFlowCaptionOverlay(
+                    items = items,
+                    captionIndicesState = captionIndicesState,
+                    captionProgressState = captionProgressState,
+                    controlsAlpha = controlsAlpha,
+                    centerOffsetDp = centerOffsetDp,
+                    captionTopDp = captionTopDp,
+                    maxCaptionWidth = maxCaptionWidth,
+                    darkTheme = darkTheme,
+                )
             }
+        }
+    }
+}
+
+@Composable
+private fun CoverFlowCaptionOverlay(
+    items: List<CoverFlowItem>,
+    captionIndicesState: androidx.compose.runtime.State<Pair<Int, Int>?>,
+    captionProgressState: androidx.compose.runtime.State<Float>,
+    controlsAlpha: Animatable<Float, *>,
+    centerOffsetDp: Dp,
+    captionTopDp: Dp,
+    maxCaptionWidth: Dp,
+    darkTheme: Boolean,
+) {
+    val (fromIndex, toIndex) = captionIndicesState.value ?: (0 to 0)
+    val fromItem = items[fromIndex]
+    val toItem = items[toIndex]
+    Box(
+        modifier = Modifier.fillMaxSize().absoluteOffset(x = centerOffsetDp).padding(top = captionTopDp),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        CoverFlowCaption(
+            title = fromItem.title,
+            subtitle = fromItem.subtitle,
+            darkTheme = darkTheme,
+            modifier = Modifier
+                .widthIn(max = maxCaptionWidth)
+                .graphicsLayer { alpha = (1f - captionProgressState.value) * controlsAlpha.value },
+        )
+        if (toIndex != fromIndex) {
+            CoverFlowCaption(
+                title = toItem.title,
+                subtitle = toItem.subtitle,
+                darkTheme = darkTheme,
+                modifier = Modifier
+                    .widthIn(max = maxCaptionWidth)
+                    .graphicsLayer { alpha = captionProgressState.value * controlsAlpha.value },
+            )
         }
     }
 }
@@ -477,9 +607,15 @@ private class CoverFlowAnimatorJob {
         active = null
     }
 
-    fun replace(scope: CoroutineScope, block: suspend () -> Unit) {
-        cancel()
-        active = scope.launch { block() }
+    fun replace(scope: CoroutineScope, retarget: Boolean = false, block: suspend () -> Unit) {
+        // Animatable interrupts its previous mutation itself. Cancelling it first clears
+        // the frame timestamp and can stall a row receiving a new target every frame.
+        if (retarget) {
+            active = scope.launch(start = CoroutineStart.UNDISPATCHED) { block() }
+        } else {
+            cancel()
+            active = scope.launch { block() }
+        }
     }
 }
 
@@ -507,6 +643,8 @@ internal fun CoverFlowCardFace(
     darkTheme: Boolean,
     modifier: Modifier = Modifier,
     faceModifier: Modifier = Modifier,
+    simplifiedReflection: Boolean = false,
+    artworkPx: Int = CoverFlowArtworkSpec.ARTWORK_PX,
 ) {
     val context = LocalContext.current
     val appContext = remember(context) { context.applicationContext }
@@ -514,16 +652,19 @@ internal fun CoverFlowCardFace(
     val placeholderColor = CoverFlowReflection.placeholderColor(darkTheme)
     val iconTint = CoverFlowReflection.placeholderIconColor(darkTheme)
 
-    val data = item.artwork?.let { rememberArtworkData(it, CoverFlowArtworkSpec.ARTWORK_PX) }
-    val imageRequest = remember(appContext, data) {
-        data?.let { CoverFlowArtworkSpec.buildRequest(appContext, CoverFlowArtworkSpec.fromData(it)) }
+    val data = item.artwork?.let { rememberArtworkData(it, artworkPx) }
+    val imageRequest = remember(appContext, data, artworkPx) {
+        data?.let { CoverFlowArtworkSpec.buildRequest(appContext, CoverFlowArtworkSpec.fromData(it, artworkPx), artworkPx) }
     }
     val painter = if (imageRequest != null) {
         rememberAsyncImagePainter(model = imageRequest)
     } else null
 
-    val reflectionBrush = remember(floorColor) {
+    val tv = LocalTvEnvironment.current.active
+    val fadeEnd = if (tv) with(LocalDensity.current) { 13.dp.toPx() } else Float.POSITIVE_INFINITY
+    val reflectionBrush = remember(floorColor, fadeEnd) {
         Brush.verticalGradient(
+            endY = fadeEnd,
             colorStops = CoverFlowReflection.stops.map { (location, opacity) ->
                 location to floorColor.copy(alpha = opacity)
             }.toTypedArray(),
@@ -557,12 +698,14 @@ internal fun CoverFlowCardFace(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
-            if (item.providers.isNotEmpty()) {
+            val badgeLimit = if (tv) ((sideDp.value - 64f) / (sideDp.value * .151f).coerceAtLeast(1f))
+                .toInt().coerceIn(0, 5) else 6
+            if (item.providers.isNotEmpty() && badgeLimit > 0) {
                 // Same proportional badge on the live card and both faces of a flip.
                 Row(Modifier.align(Alignment.TopStart).padding(sideDp * .03565f)
                     .background(Color.Black.copy(alpha = .14f), CircleShape).padding(sideDp * .01265f),
                     horizontalArrangement = Arrangement.spacedBy(sideDp * .035f)) {
-                    remember(item.providers) { item.providers.distinct().take(6) }.forEach { provider ->
+                    remember(item.providers, badgeLimit) { item.providers.distinct().take(badgeLimit) }.forEach { provider ->
                         Icon(PlatformMarks[provider], provider.label, Modifier.size(sideDp * .116f), tint = Color.White)
                     }
                 }
@@ -580,28 +723,36 @@ internal fun CoverFlowCardFace(
                 .background(floorColor),
             contentAlignment = Alignment.TopCenter,
         ) {
-            Box(
-                modifier = Modifier
-                    .wrapContentHeight(align = Alignment.Top, unbounded = true)
-                    .size(sideDp)
-                    .graphicsLayer { scaleY = -1f }
-                    .background(placeholderColor),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = PlayerIcons.Note,
-                    contentDescription = null,
-                    tint = iconTint,
-                    modifier = Modifier.size(sideDp * 0.24f),
-                )
-                if (painter != null) {
-                    Image(
-                        painter = painter,
+            if (!simplifiedReflection) {
+                Box(
+                    modifier = Modifier
+                        .wrapContentHeight(align = Alignment.Top, unbounded = true)
+                        .size(sideDp)
+                        .graphicsLayer { scaleY = -1f }
+                        .background(placeholderColor),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = PlayerIcons.Note,
                         contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
+                        tint = iconTint,
+                        modifier = Modifier.size(sideDp * 0.24f),
                     )
+                    if (painter != null) {
+                        Image(
+                            painter = painter,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(placeholderColor.copy(alpha = 0.25f)),
+                )
             }
             Box(
                 modifier = Modifier

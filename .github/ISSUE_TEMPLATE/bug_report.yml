@@ -8,7 +8,7 @@ body:
     id: version
     attributes:
       label: 应用版本和安装来源
-      placeholder: 例如 0.1.7（构建 14），GitHub Releases
+      placeholder: 请注明版本名、构建号及安装渠道
     validations:
       required: true
   - type: input

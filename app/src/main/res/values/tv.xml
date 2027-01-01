@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tv_interface_mode">界面模式</string>
+    <string name="tv_interface_mode_subtitle">自动识别电视设备，或在本机手动切换 TV 与常规界面。仅对当前设备生效。</string>
+    <string name="tv_interface_auto">自动</string>
+    <string name="tv_interface_tv">TV 模式</string>
+    <string name="tv_interface_standard">常规模式</string>
+
+    <string name="tv_exit_setting">播放时退出</string>
+    <string name="tv_exit_subtitle">在首页按返回键退出时生效，按系统主页键仍可后台播放。</string>
+    <string name="tv_exit_ask">每次询问</string>
+    <string name="tv_exit_background">回到桌面继续播放</string>
+    <string name="tv_exit_stop">停止播放并退出</string>
+    <string name="tv_exit_question">退出后是否继续播放？</string>
+    <string name="tv_exit_hint">可在「设置 → 电视显示与遥控」中更改默认操作。</string>
+
+    <string name="tv_new_playlist">新建歌单</string>
+
+    <string name="tv_connect_title">连接手机与浏览器</string>
+    <string name="tv_connect_standard">常规连接</string>
+    <string name="tv_connect_air">空中指针 · HTTPS</string>
+    <string name="tv_connect_verify_cert">请在浏览器核对下方证书指纹，一致后再确认警告并输入配对码。无需安装 CA。浏览器不支持时可改用常规连接。</string>
+    <string name="tv_connect_cert_label">本机证书 SHA-256</string>
+    <string name="tv_connect_subtitle">扫码或用手机 Coda 自动发现本电视，一次配对即可持续遥控、实时打字、修改配置并加密同步插件与账号。</string>
+    <string name="tv_connect_phone_input">连接手机输入</string>
+
+    <string name="tv_lan_import_title">手机扫码导入</string>
+    <string name="tv_lan_import_subtitle">扫码或在手机浏览器输入下方地址，投递插件包、插件源或 LX 音源，再于电视端确认权限。</string>
+    <string name="tv_lan_import_action">手机扫码导入（插件 / 音源 / 链接）</string>
+    <string name="tv_lan_input_title">手机扫码输入</string>
+    <string name="tv_lan_input_subtitle">用手机扫码或在浏览器打开下方地址，即可直接把文字或 HTTPS 链接发送到电视。</string>
+    <string name="tv_lan_input_action">手机扫码输入</string>
+    <string name="tv_lan_pin_label">配对码</string>
+    <string name="tv_lan_url_label">局域网地址</string>
+    <string name="tv_lan_hint">手机和电视需连接同一 Wi-Fi 或局域网，且路由器未开启 AP 隔离。敏感变更均需在电视端亲自确认。</string>
+    <string name="tv_lan_switch_ip">切换地址</string>
+    <string name="tv_lan_refresh_pin">刷新配对码</string>
+    <string name="tv_lan_no_network">当前未检测到可用的局域网地址，请确认电视已连接 Wi-Fi 或有线网络。</string>
+    <string name="tv_lan_waiting">等待手机连接或发送内容…</string>
+    <string name="tv_lan_received_url">已收到导入链接，正在电视端校验…</string>
+    <string name="tv_lan_received_text">已收到手机输入的内容</string>
+
+    <string name="tv_now_playing">播放中</string>
+    <string name="tv_player_favorite">收藏</string>
+    <string name="tv_player_retry_lyrics">重新获取歌词</string>
+    <string name="tv_player_languages">发音和翻译</string>
+    <string name="tv_player_translation">歌词翻译</string>
+    <string name="tv_player_romanization">罗马音</string>
+    <string name="tv_player_info">信息</string>
+    <string name="tv_player_collapse">返回浏览</string>
+    <string name="tv_player_pure_lyrics">全屏歌词</string>
+    <string name="tv_player_split_view">分栏视图</string>
+    <string name="tv_lyrics_scale_label">字号</string>
+    <string name="tv_lyrics_scale_standard">标准</string>
+    <string name="tv_lyrics_scale_large">放大</string>
+    <string name="tv_lyrics_scale_cinema">超大</string>
+    <string name="tv_player_lyrics_tab">歌词</string>
+    <string name="tv_player_queue_tab">待播</string>
+    <string name="tv_player_comments_tab">评论</string>
+    <string name="tv_player_move_up">上移</string>
+    <string name="tv_player_move_down">下移</string>
+    <string name="tv_player_remove">移出队列</string>
+    <string name="tv_browser_unavailable">当前电视未安装可用浏览器或系统不支持打开外部链接</string>
+    <string name="tv_saf_unavailable">当前电视未提供系统文件选择器，可使用「手机扫码导入」或「从链接导入」</string>
+    <string name="tv_web_login_hint">电视端推荐优先使用扫码登录。若当前插件仅支持网页登录且电视无法打开隔离网页，可尝试跨设备同步或安装新版系统 WebView。</string>
+    <string name="tv_connected_devices">已连接 %1$d 台设备</string>
+    <string name="tv_connect_short">连接手机</string>
+    <string name="tv_welcome_title">在电视上听音乐</string>
+    <string name="tv_welcome_body">连接手机，把音乐平台和账号同步到 Coda，或直接播放电视上的本地音乐。</string>
+    <string name="tv_queue_title">待播队列</string>
+    <string name="tv_queue_clear">清空待播</string>
+    <string name="tv_queue_empty">当前队列为空</string>
+</resources>

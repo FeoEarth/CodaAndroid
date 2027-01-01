@@ -20,13 +20,22 @@ import java.util.concurrent.TimeUnit
 
 internal class OfflineMetadataStore internal constructor(
     internal val rootDir: File,
-    private val http: OkHttpClient = defaultHttpClient(),
+    http: OkHttpClient? = null,
     private val artworkIndexExecutor: Executor = ARTWORK_INDEX_EXECUTOR,
     private val artworkDirectoryLister: (File) -> Array<String>? = { it.list() },
 ) {
+    private val httpClient: OkHttpClient by lazy { http ?: defaultHttpClient() }
     private val lyricsDir = File(rootDir, "lyrics")
     private val artworkDir = File(rootDir, "artwork")
     private val presentArtworkNames: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private data class LyricStatusCacheEntry(
+        val length: Long,
+        val lastModified: Long,
+        val recordingId: String,
+        val complete: Boolean,
+        val validUntilMs: Long,
+    )
+    private val lyricStatusCache = ConcurrentHashMap<String, LyricStatusCacheEntry>()
     @Volatile private var artworkIndexReady = false
     @Volatile private var artworkIndexLoading = false
     private val artworkIndexLock = Any()
@@ -68,6 +77,7 @@ internal class OfflineMetadataStore internal constructor(
         val bytes = payload.toString().toByteArray(Charsets.UTF_8)
         if (bytes.size > MAX_LYRIC_BYTES) throw IOException("离线歌词过大")
         writeAtomic(file, bytes)
+        lyricStatusCache.remove(trackId)
         invalidateBytesSnapshot()
     }
 
@@ -77,9 +87,15 @@ internal class OfflineMetadataStore internal constructor(
     @Synchronized
     private fun lyrics(trackId: String, repair: Boolean): LyricSelection? {
         val file = lyricsFile(trackId)
-        if (!file.isFile) return null
+        if (!file.isFile) {
+            lyricStatusCache.remove(trackId)
+            return null
+        }
         if (file.length() !in 1..MAX_LYRIC_BYTES) {
-            if (repair && file.delete()) invalidateBytesSnapshot()
+            if (repair && file.delete()) {
+                lyricStatusCache.remove(trackId)
+                invalidateBytesSnapshot()
+            }
             return null
         }
         val decoded = runCatching {
@@ -88,17 +104,37 @@ internal class OfflineMetadataStore internal constructor(
         }.getOrNull()
         if (repair && decoded == null) {
             // Self-heal corrupted/truncated offline lyrics file so recovery can backfill it cleanly
-            if (file.delete()) invalidateBytesSnapshot()
+            if (file.delete()) {
+                lyricStatusCache.remove(trackId)
+                invalidateBytesSnapshot()
+            }
         }
         return decoded
     }
 
-    @Synchronized
     fun needsLyrics(trackId: String, recording: LyricRecording): Boolean {
+        val file = lyricsFile(trackId)
+        if (!file.isFile) {
+            lyricStatusCache.remove(trackId)
+            return true
+        }
+        val length = file.length()
+        val modified = file.lastModified()
+        val now = System.currentTimeMillis()
+        val recordingId = recording.storageId
+        val cached = lyricStatusCache[trackId]
+        if (cached != null && cached.length == length && cached.lastModified == modified &&
+            cached.recordingId == recordingId && now < cached.validUntilMs
+        ) {
+            return !cached.complete
+        }
         val selection = readLyrics(trackId) ?: return true
         if (!recording.accepts(selection) || selection.outdated || !selection.document.hasContent) return true
         // Keep the playable offline copy while revalidating incomplete results.
-        return !selection.canFinishEarly && !CachedLyrics(selection, lyricsFile(trackId).lastModified()).fresh(System.currentTimeMillis())
+        val complete = selection.canFinishEarly || CachedLyrics(selection, modified).fresh(now)
+        val validUntil = if (selection.canFinishEarly) Long.MAX_VALUE else modified + 15 * 60_000L
+        lyricStatusCache[trackId] = LyricStatusCacheEntry(length, modified, recordingId, complete, validUntil)
+        return !complete
     }
 
     @Synchronized
@@ -182,7 +218,7 @@ internal class OfflineMetadataStore internal constructor(
         val secureUrl = url.replaceFirst("http://", "https://")
         val request = Request.Builder().url(secureUrl).build()
         return runCatching {
-            http.newCall(request).execute().use { response ->
+            httpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@use null
                 val contentType = response.header("Content-Type")?.substringBefore(';')?.trim()?.lowercase(Locale.ROOT)
                 if (contentType != null && !contentType.startsWith("image/") && contentType != "application/octet-stream") {
@@ -239,14 +275,23 @@ internal class OfflineMetadataStore internal constructor(
         }
     }
 
-    @Synchronized
-    fun missingMetadataTracks(records: Collection<OfflineAudioRecord>): List<OfflineAudioRecord> =
-        records.filter { rec ->
+    fun missingMetadataTracks(
+        records: Collection<OfflineAudioRecord>,
+        limit: Int = Int.MAX_VALUE,
+    ): List<OfflineAudioRecord> {
+        if (limit <= 0 || records.isEmpty()) return emptyList()
+        val missing = ArrayList<OfflineAudioRecord>(minOf(limit, records.size))
+        for (rec in records) {
             val needsArt = rec.track.artwork?.trim()?.let { it.startsWith("http://") || it.startsWith("https://") } == true &&
                 !hasArtwork(rec.track.artwork)
-            val needsLyrics = needsLyrics(rec.trackId, LyricRecording.offline(rec))
-            needsArt || needsLyrics
+            val needsLyrics = if (needsArt) false else needsLyrics(rec.trackId, LyricRecording.offline(rec))
+            if (needsArt || needsLyrics) {
+                missing += rec
+                if (missing.size >= limit) break
+            }
         }
+        return missing
+    }
 
     @Synchronized
     fun cleanupTempFiles() {
@@ -269,6 +314,10 @@ internal class OfflineMetadataStore internal constructor(
         lyricsDir.listFiles().orEmpty()
             .filter { it.isFile && it.name !in protectedLyrics }
             .forEach { if (it.delete()) removed = true }
+        if (removed) {
+            val keepIds = retainedTracks.mapTo(HashSet(), Track::id)
+            lyricStatusCache.keys.retainAll(keepIds)
+        }
         synchronized(artworkIndexLock) {
             artworkDir.listFiles().orEmpty()
                 .filter { it.isFile && it.name !in protectedArtwork }
@@ -319,9 +368,14 @@ internal class OfflineMetadataStore internal constructor(
         private const val MAX_LYRIC_BYTES = 2L * 1024 * 1024
         private const val MAX_ARTWORK_BYTES = 8 * 1024 * 1024
         private const val BYTES_RESCAN_INTERVAL_MS = 60_000L
-        private val ARTWORK_INDEX_EXECUTOR = Executors.newSingleThreadExecutor { task ->
-            Thread(task, "coda-offline-artwork-index").apply { isDaemon = true }
-        }
+        private val ARTWORK_INDEX_EXECUTOR = java.util.concurrent.ThreadPoolExecutor(
+            1,
+            1,
+            15L,
+            TimeUnit.SECONDS,
+            java.util.concurrent.LinkedBlockingQueue(),
+            { task -> Thread(task, "coda-offline-artwork-index").apply { isDaemon = true } },
+        ).apply { allowCoreThreadTimeOut(true) }
         private val urlFileNameCache = FastLruCache<String, String>(1024, clearOnLowMemory = true)
         @Volatile
         private var instance: OfflineMetadataStore? = null

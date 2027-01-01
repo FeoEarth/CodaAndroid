@@ -12,6 +12,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -51,10 +53,12 @@ internal fun rememberCoverFlowGeometry(width: Dp, height: Dp, bottom: Dp): Cover
     val density = LocalDensity.current
     val horizontal = currentCoverFlowHorizontalInsets()
     val wide = LocalWideBrowse.current
-    return remember(width, height, bottom, density, horizontal, wide) {
+    val tv = LocalTvEnvironment.current.active
+    return remember(width, height, bottom, density, horizontal, wide, tv) {
         with(density) {
             CoverFlowGeometry.forViewport(width.toPx(), height.toPx(), bottom.toPx(), this.density,
-                horizontal.leftPx, horizontal.rightPx, wide)
+                horizontal.leftPx, horizontal.rightPx, wide,
+                captionSpacePx = if (tv) 22.sp.toPx() + 18.sp.toPx() + 21.dp.toPx() else 0f)
         }
     }
 }
@@ -74,15 +78,21 @@ internal data class CoverFlowGeometry(
     val leftInsetPx: Float = 0f,
     val rightInsetPx: Float = 0f,
     val wide: Boolean = false,
+    val captionSpacePx: Float = 0f,
 ) {
     val contentWidthPx: Float = max(0f, widthPx - leftInsetPx - rightInsetPx)
-    val side: Float = min(
+    // On TV reserve two caption lines separately. Allow for the 12% lift during a flip.
+    private val artworkHeight = max(0f, heightPx - captionSpacePx)
+    val side: Float = if (captionSpacePx > 0f) {
+        minOf(contentWidthPx * .46f, 400f * density, artworkHeight / 1.14f)
+    } else min(
         if (wide) min(contentWidthPx, 400f * density) else contentWidthPx,
         max(60f * density, min(heightPx * 0.66f, contentWidthPx * 0.46f)),
     )
     val centerX: Float = leftInsetPx + contentWidthPx / 2f
     val centerOffsetX: Float = centerX - widthPx / 2f
-    val centerY: Float = max(side / 2f + 8f * density, heightPx * 0.46f)
+    val centerY: Float = if (captionSpacePx > 0f) artworkHeight / 2f
+        else max(side / 2f + 8f * density, heightPx * 0.46f)
     val reach: Int = if (side <= 0f) 2 else {
         val slots = (contentWidthPx / 2f / side - FIRST_GAP) / STEP
         max(2, ceil(slots).toInt() + 2)
@@ -163,6 +173,7 @@ internal data class CoverFlowGeometry(
             leftInsetPx: Float = 0f,
             rightInsetPx: Float = 0f,
             wide: Boolean = false,
+            captionSpacePx: Float = 0f,
         ) = CoverFlowGeometry(
             widthPx = widthPx,
             heightPx = max(1f, heightPx - bottomInsetPx),
@@ -170,6 +181,7 @@ internal data class CoverFlowGeometry(
             leftInsetPx = leftInsetPx,
             rightInsetPx = rightInsetPx,
             wide = wide,
+            captionSpacePx = captionSpacePx,
         )
     }
 }

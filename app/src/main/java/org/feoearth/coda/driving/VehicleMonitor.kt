@@ -200,7 +200,7 @@ internal class VehicleMonitor(
                 audio.getAudioDevicesForAttributes(attributes)
             } else {
                 val selected = router?.getSelectedRoute(MediaRouter.ROUTE_TYPE_LIVE_AUDIO)
-                if (selected?.deviceType != MediaRouter.RouteInfo.DEVICE_TYPE_BLUETOOTH) return null
+                if (Build.VERSION.SDK_INT < 24 || selected?.deviceType != MediaRouter.RouteInfo.DEVICE_TYPE_BLUETOOTH) return null
                 ports
             }
             val port = outputs.singleOrNull()

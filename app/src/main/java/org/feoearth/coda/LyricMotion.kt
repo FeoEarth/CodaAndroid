@@ -16,8 +16,34 @@ internal const val LyricFocusAnchor = .36f
 
 internal data class LyricRowAppearance(val alpha: Float, val blur: Float, val scale: Float) {
     companion object {
-        fun resolve(distance: Int, active: Boolean, browsing: Boolean, seek: Boolean, sharp: Boolean): LyricRowAppearance {
+        fun resolve(
+            distance: Int,
+            active: Boolean,
+            browsing: Boolean,
+            seek: Boolean,
+            sharp: Boolean,
+            tvPureLyrics: Boolean = false,
+        ): LyricRowAppearance {
             val selected = active || seek
+            if (tvPureLyrics) {
+                val alpha = when {
+                    selected -> 1f
+                    browsing || sharp -> .78f
+                    distance < 0 -> maxOf(.16f, .28f - abs(distance) * .04f)
+                    else -> maxOf(.18f, .50f - abs(distance) * .08f)
+                }
+                val blur = when {
+                    selected || browsing || sharp -> 0f
+                    distance < 0 -> minOf(6.5f, abs(distance) * 1.35f)
+                    else -> minOf(6.0f, abs(distance) * 1.25f)
+                }
+                val scale = when {
+                    selected -> 1f
+                    browsing -> .94f
+                    else -> .86f
+                }
+                return LyricRowAppearance(alpha, blur, scale)
+            }
             val alpha = when {
                 selected -> 1f
                 browsing || sharp -> .72f

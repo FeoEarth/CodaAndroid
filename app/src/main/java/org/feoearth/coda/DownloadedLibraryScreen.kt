@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -142,7 +143,7 @@ private fun DownloadCollections(groups: List<DownloadLibraryCollection>, categor
                 if (category != DownloadCategory.Playlists) item(span = { GridItemSpan(maxLineSpan) }, contentType = "section-title") { SectionTitle(label) }
                 items(rows, key = DownloadLibraryCollection::key, contentType = { "collection-card" }) { group ->
                     Column(Modifier.fillMaxWidth().clip(ContinuousArtworkShape(12.dp))
-                        .clickable(role = Role.Button) { open(group) }, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        .tvControlOutline().clickable(role = Role.Button) { open(group) }, verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         DownloadCollectionCover(group, category, Modifier.fillMaxWidth().aspectRatio(1f))
                         DownloadCollectionLabel(group)
                     }
@@ -157,7 +158,7 @@ private fun DownloadCollections(groups: List<DownloadLibraryCollection>, categor
             if (category == DownloadCategory.Artists) item(contentType = "section-title") { SectionTitle(label) }
             items(rows, key = DownloadLibraryCollection::key, contentType = { "collection-row" }) { group ->
                 Row(Modifier.fillMaxWidth().clip(ContinuousArtworkShape(12.dp))
-                    .clickable(role = Role.Button) { open(group) }.padding(vertical = 6.dp),
+                    .tvControlOutline().clickable(role = Role.Button) { open(group) }.padding(vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     DownloadCollectionCover(group, category, Modifier.size(56.dp))
                     Column(Modifier.weight(1f)) { DownloadCollectionLabel(group) }
@@ -235,6 +236,7 @@ private fun DownloadSongList(model: CodaModel, category: DownloadCategory, recor
 ) {
     val context = LocalContext.current
     val focus = LocalFocusManager.current
+    val tv = LocalTvEnvironment.current.active
     val manager = model.downloadManager
     val scope = rememberCoroutineScope()
     val toast = rememberCodaToast()
@@ -279,12 +281,12 @@ private fun DownloadSongList(model: CodaModel, category: DownloadCategory, recor
     }
     val search: @Composable () -> Unit = {
         SearchField(query, { query = it.takeSearchText(120) }, if (collection == null) "搜索下载歌曲" else "在此集合中搜索",
-            submit = { focus.clearFocus() }, height = if (wide) 44.dp else 40.dp, capsule = true)
+            submit = { if (!tv) focus.clearFocus() }, height = if (wide) 44.dp else 40.dp, capsule = true)
     }
     val buttons: @Composable () -> Unit = {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             DetailPrimaryButton("播放全部", PlayerIcons.Play, Modifier.weight(1f), enabled = !pending && visible.isNotEmpty()) {
-                focus.clearFocus()
+                if (!tv) focus.clearFocus()
                 model.playDownloads(visible, 0)
             }
             Box {
@@ -318,7 +320,9 @@ private fun DownloadSongList(model: CodaModel, category: DownloadCategory, recor
         val cover = Track("downloads", title, collection?.subtitle.orEmpty(), artwork = records.firstOrNull()?.track?.artwork)
         TabletDetailHeader(cover, summary, size) { if (!selecting) buttons() }
     }) { width ->
-        LazyColumn(Modifier.imePadding(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = bottom + 16.dp),
+        val list = rememberLazyListState()
+        LazyColumn(Modifier.imePadding().tvSongListPane(visible.isNotEmpty()).tvListNavigation(list),
+            state = list, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = bottom + 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (!wide) {
                 item(key = "header") {

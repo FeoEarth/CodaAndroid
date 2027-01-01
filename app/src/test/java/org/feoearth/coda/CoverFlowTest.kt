@@ -28,6 +28,20 @@ private class QueuedCoroutineDispatcher : CoroutineDispatcher() {
 }
 
 class CoverFlowTest {
+    @Test fun tvStageKeepsTheFlipAndTwoCaptionLinesBelowNavigation() {
+        for ((width, height) in listOf(576 to 324, 640 to 360, 900 to 506, 960 to 540, 1280 to 720)) {
+            for (scale in listOf(1f, 1.3f, 1.8f)) {
+                val caption = 21f + 40f * scale
+                val header = 20 + (if (width < 740) 44 else 52) + 8
+                val stage = CoverFlowGeometry.forViewport(width.toFloat(), (height - header).toFloat(),
+                    bottomInsetPx = 32f, wide = true, captionSpacePx = caption)
+                assertTrue(stage.side > 0f)
+                assertTrue(stage.centerY - stage.side * .56f >= 0f)
+                assertTrue(stage.centerY + stage.side * .56f + caption <= stage.heightPx)
+            }
+        }
+    }
+
     @Test
     fun navigationCoordinator_reversesDuringEarlyDestinationWait() {
         val origin = CoverFlowPage.Playlists

@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -74,22 +76,31 @@ internal fun FeaturedCard(
     val visibleCaption = caption.safeDisplayText().orEmpty()
     val visibleDetail = detail.safeDisplayText().orEmpty()
     val description = featuredCardDescription(provider, visibleHeadline, visibleDetail)
+    val tv = LocalTvEnvironment.current.active
+    // A remote visits each card once. MENU / long press exposes direct playback.
+    val interaction = if (tv) {
+        Modifier.tvFocusableSurface(
+            shape = CardShape, interactionSource = pressed,
+            onClick = onClick, onMenuAction = { menu.open() },
+        )
+    } else {
+        Modifier.shadow(10.dp, CardShape, clip = false, ambientColor = Color.Black.copy(.14f), spotColor = Color.Black.copy(.14f))
+            .clip(CardShape)
+            .combinedClickable(
+                interactionSource = pressed,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+                onLongClickLabel = "播放选项",
+                onLongClick = { menu.open() },
+            )
+    }
     Box(Modifier.size(CardWidth, CardHeight).indication(pressed, pressIndication(PressFeedback.Card))) {
         Box(
-            Modifier
-                .fillMaxSize()
-                .shadow(10.dp, CardShape, clip = false, ambientColor = Color.Black.copy(.14f), spotColor = Color.Black.copy(.14f))
-                .clip(CardShape)
+            Modifier.fillMaxSize()
+                .then(interaction)
                 .background(palette[2])
                 .border(.5.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = .08f), CardShape)
-                .combinedClickable(
-                    interactionSource = pressed,
-                    indication = null,
-                    role = Role.Button,
-                    onClick = onClick,
-                    onLongClickLabel = "播放选项",
-                    onLongClick = { menu.open() },
-                )
                 .clearAndSetSemantics {
                     contentDescription = description
                     customActions = listOf(CustomAccessibilityAction("播放") { onPlay(); true })
@@ -97,16 +108,16 @@ internal fun FeaturedCard(
         ) {
             FeaturedCoverArtwork(cover, artwork)
             FeaturedMark(provider, Modifier.align(Alignment.TopEnd))
+            val inset = if (tv) 12.dp else 16.dp
             Column(
-                // Leave the existing direct play target accessible on touch screens.
-                Modifier.align(Alignment.BottomStart).padding(start = 16.dp, end = 56.dp, bottom = 16.dp),
+                Modifier.align(Alignment.BottomStart).padding(start = inset, end = if (tv) inset else 56.dp, bottom = inset),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 FeaturedLabel(visibleCaption, 13, 16, .9f)
                 FeaturedLabel(visibleHeadline, 17, 20, 1f, FontWeight.SemiBold)
                 FeaturedLabel(visibleDetail, 14, 17, .95f)
             }
-            FeaturedPlayButton(palette[2], Modifier.align(Alignment.BottomEnd), onPlay)
+            if (!tv) FeaturedPlayButton(palette[2], Modifier.align(Alignment.BottomEnd), onPlay)
         }
         CodaMenu(menu, "$visibleHeadline 操作") {
             CodaMenuItem("播放", PlayerIcons.Play) {
@@ -195,7 +206,7 @@ private fun FeaturedCoverArtwork(cover: String?, loader: FeaturedArtworkLoader) 
     if (image == null) {
         val tint = MaterialTheme.colorScheme.onSurface
         Box(
-            Modifier.size(CardWidth).background(
+            Modifier.fillMaxWidth().aspectRatio(1f).background(
                 Brush.verticalGradient(.78f to tint.copy(.08f), 1f to Color.Transparent),
             ),
             contentAlignment = Alignment.Center,

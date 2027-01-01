@@ -93,7 +93,7 @@ internal fun SearchScopePicker(
                 choices.forEachIndexed { i, provider ->
                     val active = i == index
                     Row(Modifier.width(with(density) { widths[i].toDp() }).heightIn(min = 48.dp)
-                        .selectable(active, role = Role.Tab) { select(provider) }.padding(vertical = 4.dp),
+                        .tvControlOutline().selectable(active, role = Role.Tab) { select(provider) }.padding(vertical = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(gap, Alignment.CenterHorizontally),
                         verticalAlignment = Alignment.CenterVertically) {
                         val ink = if (active) colors.onSurface else colors.onSurfaceVariant

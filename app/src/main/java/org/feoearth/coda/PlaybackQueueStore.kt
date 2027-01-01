@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package org.feoearth.coda
 
+import android.content.Context
 import android.content.SharedPreferences
 import android.util.JsonReader
 import org.json.JSONArray
@@ -49,6 +50,16 @@ internal fun SharedPreferences.hasPersistedPlaybackQueue(): Boolean {
             reader.hasNext()
         }
     }.getOrDefault(false)
+}
+
+internal fun hasPersistedPlaybackQueue(context: Context): Boolean {
+    val app = context.applicationContext
+    val payload = app.getSharedPreferences(PlaybackQueueStore.PAYLOAD_PREFS, Context.MODE_PRIVATE)
+    val cursor = app.getSharedPreferences(PlaybackQueueStore.CURSOR_PREFS, Context.MODE_PRIVATE)
+    if (payload.contains("queue-arrangement") || cursor.contains("queue-generation")) {
+        return payload.hasPersistedPlaybackQueue()
+    }
+    return app.getSharedPreferences("coda", Context.MODE_PRIVATE).hasPersistedPlaybackQueue()
 }
 
 /** Stream the existing v1 format a row at a time. A long playlist should never
@@ -144,6 +155,8 @@ internal object PlaybackQueueCodec {
 internal class PlaybackQueueStore(
     private val preferences: SharedPreferences,
     private val restoreRandom: Random = Random.Default,
+    private val payloadPreferences: SharedPreferences = preferences,
+    private val legacyPreferences: SharedPreferences? = null,
 ) {
     private data class PendingPayloadWrite(
         val generation: Long,
@@ -171,6 +184,13 @@ internal class PlaybackQueueStore(
     private var lastScheduledGeneration = 0L
     private var lastCompletedGeneration = 0L
     private var restoreControlsNeedRewrite = false
+    private var migratingFromLegacy = false
+
+    private fun usesLegacySource(): Boolean {
+        val legacy = legacyPreferences ?: return false
+        if (payloadPreferences.contains("queue-arrangement") || preferences.contains("queue-generation")) return false
+        return hasLegacyQueueKeys(legacy)
+    }
 
     fun load(): QueueCheckpoint = load(updateWriterBaseline = true)
 
@@ -228,43 +248,49 @@ internal class PlaybackQueueStore(
                     requestedArrangement = pending.arrangement
                     requestedCursor = pending.cursor()
                 }
-                return applyRestoreControls(pending)
+                return applyRestoreControls(pending, preferences)
             }
-            val generation = preferences.getLong("queue-generation", 0L)
+            val fromLegacy = usesLegacySource()
+            val cursorSource = if (fromLegacy) requireNotNull(legacyPreferences) else preferences
+            val payloadSource = if (fromLegacy) requireNotNull(legacyPreferences) else payloadPreferences
+            val generation = cursorSource.getLong("queue-generation", 0L)
             val arrangement = try {
-                preferences.getString("queue-arrangement", null)?.let(PlaybackQueueCodec::decode)
+                payloadSource.getString("queue-arrangement", null)?.let(PlaybackQueueCodec::decode)
             } catch (_: Exception) {
                 null
             }
-            val checkpoint = if (arrangement == null) loadLegacy() else readCursor(arrangement)
+            val checkpoint = if (arrangement == null) loadLegacy(payloadSource, cursorSource) else readCursor(arrangement, cursorSource)
             // Parsing a large queue can span an entire save by the previous service.
             // Never pair those rows with the cursor from a different generation.
-            if (latestPendingCheckpoint() != null || preferences.getLong("queue-generation", 0L) != generation) continue
+            if (latestPendingCheckpoint() != null || cursorSource.getLong("queue-generation", 0L) != generation) continue
 
             generationSequence.accumulateAndGet(generation) { current, stored -> maxOf(current, stored) }
+            if (fromLegacy) synchronized(writeLock) { migratingFromLegacy = true }
             if (updateWriterBaseline) synchronized(writeLock) {
                 // Legacy checkpoints have no slot identity and must migrate on the
                 // next save. For all restores, repair stale or absent cursor metadata.
                 requestedArrangement = arrangement
                 requestedCursor = null
             }
-            return applyRestoreControls(checkpoint)
+            return applyRestoreControls(checkpoint, cursorSource)
         }
     }
 
-    private fun readCursor(arrangement: QueueArrangement): QueueCheckpoint {
-        val selected = preferences.getString("queue-slot", null)?.lowercase(Locale.ROOT)
+    private fun readCursor(arrangement: QueueArrangement, source: SharedPreferences): QueueCheckpoint {
+        val selected = source.getString("queue-slot", null)?.lowercase(Locale.ROOT)
         val current = selected?.takeIf { requested -> arrangement.slots.any { it.id == requested } }
-        val position = if (current != null) preferences.getLong("queue-position", 0L).coerceAtLeast(0) else 0L
+        val position = if (current != null) source.getLong("queue-position", 0L).coerceAtLeast(0) else 0L
         val first = if (arrangement.shuffled) arrangement.permutation.firstOrNull() ?: 0 else 0
         return QueueCheckpoint(arrangement,
             current ?: arrangement.slots.getOrNull(first)?.id, position,
-            QueueRepeat.fromWire(preferences.getString("queue-repeat", null)))
+            QueueRepeat.fromWire(source.getString("queue-repeat", null)))
     }
 
-    private fun applyRestoreControls(checkpoint: QueueCheckpoint): QueueCheckpoint {
-        val shuffleOverride = preferences.getString("queue-shuffled-override", null)?.toBooleanStrictOrNull()
+    private fun applyRestoreControls(checkpoint: QueueCheckpoint, source: SharedPreferences): QueueCheckpoint {
+        val shuffleOverride = (preferences.getString("queue-shuffled-override", null)
+            ?: source.getString("queue-shuffled-override", null))?.toBooleanStrictOrNull()
         val repeatOverride = preferences.getString("queue-repeat-override", null)
+            ?: source.getString("queue-repeat-override", null)
         if (shuffleOverride == null && repeatOverride == null) return checkpoint
         synchronized(writeLock) { restoreControlsNeedRewrite = true }
         val arrangement = when {
@@ -282,15 +308,15 @@ internal class PlaybackQueueStore(
         return checkpoint.copy(arrangement = arrangement, repeat = repeat)
     }
 
-    private fun loadLegacy(): QueueCheckpoint {
+    private fun loadLegacy(payloadSource: SharedPreferences, cursorSource: SharedPreferences): QueueCheckpoint {
         val list = try {
-            JSONArray(preferences.getString("queue", "[]"))
+            JSONArray(payloadSource.getString("queue", "[]"))
         } catch (_: Exception) {
             JSONArray()
         }
-        val sources = preferences.getString("queue-sources", "").orEmpty().split(',')
-        val intents = preferences.getString("queue-intents", "").orEmpty().split(',')
-        val oldIndex = preferences.getInt("queue-index", 0)
+        val sources = payloadSource.getString("queue-sources", "").orEmpty().split(',')
+        val intents = payloadSource.getString("queue-intents", "").orEmpty().split(',')
+        val oldIndex = payloadSource.getInt("queue-index", 0)
         var current: String? = null
         val slots = (0 until list.length()).mapNotNull { index ->
             val track = try {
@@ -303,14 +329,14 @@ internal class PlaybackQueueStore(
         }
         return QueueCheckpoint(QueueArrangement(slots, slots.indices.toList(), shuffled = false),
             current ?: slots.firstOrNull()?.id,
-            if (current != null) preferences.getLong("queue-position", 0L).coerceAtLeast(0) else 0L,
+            if (current != null) cursorSource.getLong("queue-position", 0L).coerceAtLeast(0) else 0L,
             QueueRepeat.Off)
     }
 
     /**
      * Every checkpoint write, including cursor-only progress, is coalesced on one background worker.
-     * Arrangement JSON and its matching cursor are committed by the same SharedPreferences editor;
-     * newer pending snapshots replace obsolete work rather than building an unbounded queue.
+     * In production, arrangement/versions live in a dedicated payload file while high-frequency cursor
+     * checkpoints commit only a tiny cursor file; newer pending snapshots replace obsolete work.
      */
     fun save(checkpoint: QueueCheckpoint, refreshVersions: Boolean = false) {
         enqueue(checkpoint, refreshVersions, forceArrangement = false)
@@ -329,9 +355,14 @@ internal class PlaybackQueueStore(
             val cursorChanged = cursor != requestedCursor
             val retryFailedWrite = lastWriteFailure != null
             val rewriteRestoreControls = restoreControlsNeedRewrite
-            if (!arrangementChanged && !cursorChanged && !refreshVersions && !retryFailedWrite && !forceArrangement && !rewriteRestoreControls) return
+            val needsLegacyMigration = migratingFromLegacy
+            if (!arrangementChanged && !cursorChanged && !refreshVersions && !retryFailedWrite &&
+                !forceArrangement && !rewriteRestoreControls && !needsLegacyMigration) return
 
-            val persistedGeneration = preferences.getLong("queue-generation", 0L)
+            val persistedGeneration = maxOf(
+                preferences.getLong("queue-generation", 0L),
+                legacyPreferences?.getLong("queue-generation", 0L) ?: 0L,
+            )
             val generation = generationSequence.updateAndGet { maxOf(it, persistedGeneration) + 1L }
             val takingOverWrite = rememberLatestRequest(generation, checkpoint)
             lastScheduledGeneration = generation
@@ -342,8 +373,9 @@ internal class PlaybackQueueStore(
                 arrangement = arrangement,
                 cursor = cursor,
                 writeArrangement = takingOverWrite || forceArrangement || arrangementChanged || retryFailedWrite ||
-                    rewriteRestoreControls || previous?.writeArrangement == true,
-                writeVersions = takingOverWrite || arrangementChanged || refreshVersions || retryFailedWrite || previous?.writeVersions == true,
+                    rewriteRestoreControls || needsLegacyMigration || previous?.writeArrangement == true,
+                writeVersions = takingOverWrite || arrangementChanged || refreshVersions || retryFailedWrite ||
+                    needsLegacyMigration || previous?.writeVersions == true,
             )
             requestedArrangement = arrangement
             requestedCursor = cursor
@@ -414,17 +446,45 @@ internal class PlaybackQueueStore(
         val versionsJson = if (write.writeVersions) {
             PlaybackQueueCodec.encodeVersions(write.arrangement, playbackVersions::aggregateTracks)
         } else null
-        val editor = preferences.edit()
-        arrangementJson?.let {
-            editor.putString("queue-arrangement", it)
-            editor.remove("queue").remove("queue-index").remove("queue-sources").remove("queue-intents")
-                .remove("queue-repeat-override").remove("queue-shuffled-override")
+        if (payloadPreferences === preferences) {
+            val editor = preferences.edit()
+            arrangementJson?.let {
+                editor.putString("queue-arrangement", it)
+                editor.remove("queue").remove("queue-index").remove("queue-sources").remove("queue-intents")
+                    .remove("queue-repeat-override").remove("queue-shuffled-override")
+            }
+            versionsJson?.let { editor.putString("queue-versions", it) }
+            editor.putString("queue-slot", write.cursor.first).putLong("queue-position", write.cursor.second)
+                .putString("queue-repeat", write.cursor.third.wire).putLong("queue-generation", write.generation)
+            if (!editor.commit()) throw IllegalStateException("Playback queue checkpoint commit failed")
+        } else {
+            // Write large queue arrangement/versions only when changed, before advancing the tiny cursor file.
+            if (arrangementJson != null || versionsJson != null) {
+                val payloadEditor = payloadPreferences.edit()
+                arrangementJson?.let {
+                    payloadEditor.putString("queue-arrangement", it)
+                        .remove("queue").remove("queue-index").remove("queue-sources").remove("queue-intents")
+                }
+                versionsJson?.let { payloadEditor.putString("queue-versions", it) }
+                if (!payloadEditor.commit()) throw IllegalStateException("Playback queue payload commit failed")
+            }
+            val cursorEditor = preferences.edit()
+            if (arrangementJson != null) {
+                cursorEditor.remove("queue-repeat-override").remove("queue-shuffled-override")
+            }
+            cursorEditor.putString("queue-slot", write.cursor.first).putLong("queue-position", write.cursor.second)
+                .putString("queue-repeat", write.cursor.third.wire).putLong("queue-generation", write.generation)
+            if (!cursorEditor.commit()) throw IllegalStateException("Playback queue cursor commit failed")
+            if (arrangementJson != null && legacyPreferences != null && hasLegacyQueueKeys(legacyPreferences)) {
+                legacyPreferences.edit().apply {
+                    for (key in LEGACY_QUEUE_KEYS) remove(key)
+                }.apply()
+            }
         }
-        versionsJson?.let { editor.putString("queue-versions", it) }
-        editor.putString("queue-slot", write.cursor.first).putLong("queue-position", write.cursor.second)
-            .putString("queue-repeat", write.cursor.third.wire).putLong("queue-generation", write.generation)
-        if (!editor.commit()) throw IllegalStateException("Playback queue checkpoint commit failed")
-        if (write.writeArrangement) synchronized(writeLock) { restoreControlsNeedRewrite = false }
+        if (write.writeArrangement) synchronized(writeLock) {
+            restoreControlsNeedRewrite = false
+            migratingFromLegacy = false
+        }
         markRequestCommitted(write.generation)
     }
 
@@ -479,7 +539,8 @@ internal class PlaybackQueueStore(
     }
 
     fun restoreVersions(arrangement: QueueArrangement) {
-        val versions = parseQueueVersionsForRestore(preferences.getString("queue-versions", "{}")) ?: return
+        val source = if (usesLegacySource()) requireNotNull(legacyPreferences) else payloadPreferences
+        val versions = parseQueueVersionsForRestore(source.getString("queue-versions", "{}")) ?: return
         if (versions.length() == 0) return
         for (track in aggregateTracksForRestore(arrangement)) {
             val rows = versions.optJSONArray(track.id) ?: continue
@@ -497,6 +558,13 @@ internal class PlaybackQueueStore(
     private fun QueueCheckpoint.cursor() = Triple(currentId, position, repeat)
 
     companion object {
+        internal const val CURSOR_PREFS = "coda-queue-cursor"
+        internal const val PAYLOAD_PREFS = "coda-queue-payload"
+        private val LEGACY_QUEUE_KEYS = listOf(
+            "queue-arrangement", "queue-versions", "queue-slot", "queue-position",
+            "queue-repeat", "queue-generation", "queue-repeat-override", "queue-shuffled-override",
+            "queue", "queue-index", "queue-sources", "queue-intents",
+        )
         private val requestLock = Any()
         private val latestRequests = mutableListOf<LatestRequest>()
         private val generationSequence = AtomicLong()
@@ -505,6 +573,19 @@ internal class PlaybackQueueStore(
                 isDaemon = true
                 priority = Thread.MIN_PRIORITY
             }
+        }
+
+        private fun hasLegacyQueueKeys(prefs: SharedPreferences): Boolean =
+            LEGACY_QUEUE_KEYS.any(prefs::contains)
+
+        fun obtain(context: Context, restoreRandom: Random = Random.Default): PlaybackQueueStore {
+            val app = context.applicationContext
+            return PlaybackQueueStore(
+                preferences = app.getSharedPreferences(CURSOR_PREFS, Context.MODE_PRIVATE),
+                restoreRandom = restoreRandom,
+                payloadPreferences = app.getSharedPreferences(PAYLOAD_PREFS, Context.MODE_PRIVATE),
+                legacyPreferences = app.getSharedPreferences("coda", Context.MODE_PRIVATE),
+            )
         }
     }
 }

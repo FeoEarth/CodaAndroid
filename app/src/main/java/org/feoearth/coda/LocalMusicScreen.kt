@@ -29,6 +29,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
@@ -84,6 +86,19 @@ internal fun LocalMusicScreen(
         if (uri != null) exportId?.let { music.exportList(it, uri) }
         exportId = null
     }
+    val tv = LocalTvEnvironment.current.active
+    val searchFocus = remember { FocusRequester() }
+    var focusAfterGroupChange by remember { mutableStateOf(false) }
+    fun onGroupChanged() {
+        if (tv) focusAfterGroupChange = true else focus.clearFocus()
+    }
+    LaunchedEffect(group) {
+        if (focusAfterGroupChange) {
+            withFrameNanos { }
+            searchFocus.requestFocus()
+            focusAfterGroupChange = false
+        }
+    }
     val query = LocalQuery(shelf, group, search)
     val list = rememberLazyListState()
     var data by remember(query, page) { mutableStateOf<LocalPage?>(null) }
@@ -94,7 +109,7 @@ internal fun LocalMusicScreen(
         group = null
         page = parentPage
         search = parentSearch
-        focus.clearFocus()
+        onGroupChanged()
     }
     if (visible) androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
         music.verifyAccess()
@@ -132,13 +147,13 @@ internal fun LocalMusicScreen(
                 leaveGroup()
             }))
     if (visible) detail?.let { id -> LocalSongWindow(model, music, id) { detail = null } }
-    Column(Modifier.widthIn(max = 800.dp).fillMaxSize()) {
+    Column(Modifier.widthIn(max = 800.dp).fillMaxSize().tvSongListPane(visible)) {
         if (group != null) BackLabel(stringResource(shelf.label), ::leaveGroup)
         else if (showBack) BackLabel(stringResource(R.string.nav_library), back)
         val searchField: @Composable () -> Unit = {
             SearchField(search, { page = 0; search = it.takeSearchText(128) },
                 if (shelf == LocalShelf.Playlists && group == null) stringResource(R.string.nav_local_playlist_hint) else stringResource(R.string.nav_local_hint),
-                { focus.clearFocus() }, capsule = true)
+                { if (!tv) focus.clearFocus() }, modifier = if (tv) Modifier.focusRequester(searchFocus) else Modifier, capsule = true)
         }
         if (!localRoot) Column(Modifier.padding(horizontal = 20.dp)) {
             PageTitle(if (group == null) stringResource(R.string.nav_local_music) else groupName, root = false) {
@@ -152,7 +167,7 @@ internal fun LocalMusicScreen(
                 val active = shelf == option
                 Text(stringResource(option.label), Modifier.clip(CircleShape)
                     .background(if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)
-                    .selectable(active, role = Role.Tab) { page = 0; shelf = option; focus.clearFocus() }
+                    .tvControlOutline(CircleShape).selectable(active, role = Role.Tab) { page = 0; shelf = option; if (!tv) focus.clearFocus() }
                     .padding(horizontal = 15.dp, vertical = 12.dp), fontSize = 14.sp,
                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                     color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)
@@ -168,7 +183,8 @@ internal fun LocalMusicScreen(
         if (localRoot && result != null && !mounted) SideEffect { mounted = true }
         val loadingList = rememberLazyListState()
         val shelfScroll = rememberScrollState()
-        LazyColumn(Modifier.fillMaxWidth().imePadding(), state = if (result == null && (!localRoot || !mounted)) loadingList else list,
+        val viewport = if (result == null && (!localRoot || !mounted)) loadingList else list
+        LazyColumn(Modifier.fillMaxWidth().imePadding().tvListNavigation(viewport), state = viewport,
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = bottom + 20.dp)) {
             if (localRoot) {
                 item(key = "local-library-header") {
@@ -178,7 +194,7 @@ internal fun LocalMusicScreen(
                     searchField()
                 }
                 item(key = "local-library-shelves") {
-                    LocalLibraryShelves(shelf, shelfScroll) { page = 0; shelf = it; focus.clearFocus() }
+                    LocalLibraryShelves(shelf, shelfScroll) { page = 0; shelf = it; if (!tv) focus.clearFocus() }
                     LocalScanProgress(music)
                 }
             }
@@ -224,14 +240,14 @@ internal fun LocalMusicScreen(
                         LocalPageButtons(page, result.more) { page = it }
                     }
                     items(result.groups, key = { it.key }) { item ->
-                        Row(Modifier.fillMaxWidth().clickable {
+                        Row(Modifier.fillMaxWidth().tvControlOutline().clickable {
                             parentPage = page
                             parentSearch = search
                             search = ""
                             page = 0
                             groupName = item.title
                             group = item.key
-                            focus.clearFocus()
+                            onGroupChanged()
                         }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Artwork(Track(item.key, item.title, "", artwork = item.cover), Modifier.size(52.dp), pixels = 140,
                                 circular = shelf == LocalShelf.Artists, continuous = true)

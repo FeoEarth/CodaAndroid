@@ -13,6 +13,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -94,7 +95,8 @@ internal fun ListeningReportPage(model: CodaModel, bottom: Dp, back: () -> Unit)
     if (visible) share?.let { ListeningReportShareCard(it.report, it.report.range.label, it.artwork) { share = null } }
     Column(Modifier.widthIn(max = 820.dp).fillMaxSize()) {
         CatalogBackBar(stringResource(R.string.lr_library), back = back)
-        LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = bottom + 20.dp),
+        val list = rememberLazyListState()
+        LazyColumn(Modifier.tvListNavigation(list), state = list, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = bottom + 20.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)) {
             item("period") {
                 ReportHeader(range, offset, display, visible, presentShare, { retry++ }, { confirm = true },
@@ -149,7 +151,7 @@ private fun ReportHeader(range: ReportRange, offset: Int, display: ReportPresent
                 }
                 val canRetry = display.failed && display.current
                 Text(if (canRetry) stringResource(R.string.nav_failed_retry) else subtitle,
-                    if (canRetry) Modifier.clickable(role = Role.Button, onClick = retry) else Modifier,
+                    if (canRetry) Modifier.tvControlOutline().clickable(role = Role.Button, onClick = retry) else Modifier,
                     maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     color = if (canRetry) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 15.sp)
@@ -208,7 +210,7 @@ private fun ReportHeader(range: ReportRange, offset: Int, display: ReportPresent
                         offset > 0) { step((offset - 1).coerceAtLeast(0)) }
                 }
                 if (offset > 0) Text(stringResource(R.string.lr_now),
-                    Modifier.clip(CircleShape).clickable(role = Role.Button) { step(0) }.padding(vertical = 6.dp),
+                    Modifier.clip(CircleShape).tvControlOutline(CircleShape).clickable(role = Role.Button) { step(0) }.padding(vertical = 6.dp),
                     fontSize = 15.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
             }
         }
@@ -218,7 +220,7 @@ private fun ReportHeader(range: ReportRange, offset: Int, display: ReportPresent
 @Composable
 private fun ReportGlassButton(icon: ImageVector, label: String, enabled: Boolean, click: () -> Unit) {
     CompatibleGlassSurface(Modifier.size(40.dp).alpha(if (enabled) 1f else .4f)
-        .clip(CircleShape).clickable(enabled = enabled, role = Role.Button, onClick = click),
+        .clip(CircleShape).tvControlOutline(CircleShape).clickable(enabled = enabled, role = Role.Button, onClick = click),
         scene = inlineGlassScene, interactive = enabled) {
         Icon(icon, label, Modifier.align(Alignment.Center).size(21.dp))
     }
@@ -228,7 +230,7 @@ private fun ReportGlassButton(icon: ImageVector, label: String, enabled: Boolean
 private fun PeriodStep(icon: ImageVector, label: String, enabled: Boolean, click: () -> Unit) {
     Icon(icon, label, Modifier.size(32.dp).alpha(if (enabled) 1f else .35f).clip(CircleShape)
         .background(MaterialTheme.colorScheme.onSurface.copy(.07f))
-        .clickable(enabled = enabled, role = Role.Button, onClick = click).padding(5.dp))
+        .tvControlOutline().clickable(enabled = enabled, role = Role.Button, onClick = click).padding(5.dp))
 }
 
 @Composable
@@ -284,7 +286,7 @@ private fun ReportHero(report: ListeningReport, artwork: ReportArtwork, share: (
                         fontWeight = FontWeight.SemiBold, color = white.copy(.9f))
                 }
                 Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(CircleShape).background(white)
-                    .clickable(enabled = share != null, role = Role.Button) { share?.invoke() }, verticalAlignment = Alignment.CenterVertically,
+                    .tvControlOutline().clickable(enabled = share != null, role = Role.Button) { share?.invoke() }, verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
                     Icon(PlayerIcons.Share, null, Modifier.size(18.dp), tint = artwork.palette.secondary)
                     Text(stringResource(R.string.lr_generate), color = artwork.palette.secondary, fontSize = 15.sp,

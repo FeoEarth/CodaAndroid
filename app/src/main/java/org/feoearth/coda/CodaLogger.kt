@@ -25,6 +25,10 @@ import kotlin.coroutines.EmptyCoroutineContext
 
 /** App-process owner. No logcat mirror, file access in isolated processes, or telemetry transport. */
 internal object CodaLogger {
+    private val processStart by lazy {
+        if (android.os.Build.VERSION.SDK_INT >= 24) android.os.Process.getStartUptimeMillis()
+        else android.os.SystemClock.uptimeMillis()
+    }
     private val writer = Dispatchers.IO.limitedParallelism(1)
     private val scope = CoroutineScope(SupervisorJob() + writer)
     private val threadTrace = ThreadLocal<LogTrace?>()
@@ -55,8 +59,11 @@ internal object CodaLogger {
         startup = started
         scope.launch {
             try {
+                DiagnosticEnvironment.captureTvProfile(app)
+                val (lowRam, totalRam) = readDeviceMemoryProfile(app)
+                val lowEndTv = isLowEndTvProfile(TvPreferences.readTvActive(app), lowRam, totalRam, android.os.Build.VERSION.SDK_INT)
                 val preferences = app.getSharedPreferences("coda-diagnostics", Context.MODE_PRIVATE)
-                val saved = preferences.readConfig()
+                val saved = preferences.readConfig(lowEndTv = lowEndTv)
                 prefs = preferences
                 val parent = app.noBackupFilesDir
                 // The old car-specific log included redundant, separately retained records.
@@ -70,7 +77,7 @@ internal object CodaLogger {
                 if (enabled(LogLevel.ERROR)) RuntimeSafety.logStartup()
                 if (enabled()) event(
                     LogModule.APP, "application.start",
-                    elapsedMs = (android.os.SystemClock.uptimeMillis() - android.os.Process.getStartUptimeMillis()).coerceAtLeast(0),
+                    elapsedMs = (android.os.SystemClock.uptimeMillis() - processStart).coerceAtLeast(0),
                 )
             } catch (_: Exception) {
                 // A corrupt preference or unavailable storage must never prevent music playback.
@@ -300,15 +307,17 @@ internal object CodaLogger {
         runCatching { monitor?.configure(scope, enabled(LogLevel.ERROR)) }
     }
 
-    private fun SharedPreferences.readConfig(): LogConfig {
+    private fun SharedPreferences.readConfig(lowEndTv: Boolean = false): LogConfig {
         fun mode(key: String, fallback: LogMode): LogMode {
             val stored = getString(key, null) ?: return fallback
             return LogMode.entries.firstOrNull { it.name == stored } ?: LogMode.OFF
         }
         val mode = mode("mode", LogMode.STANDARD)
         val restore = mode("previous", LogMode.STANDARD).takeUnless { it == LogMode.DETAILED } ?: LogMode.STANDARD
+        val defaultDisk = if (lowEndTv) 10 else 20
+        val defaultBuffer = if (lowEndTv) 512 else 1024
         val conf = LogConfig(mode, if (mode == LogMode.DETAILED) getLong("until", 0L) else 0L, restore)
-            .limits(getInt("days", 7), getInt("disk", 20), getInt("buffer", 1024))
+            .limits(getInt("days", 7), getInt("disk", defaultDisk), getInt("buffer", defaultBuffer))
         val now = System.currentTimeMillis()
         return if (conf.expired(now)) conf.change(restore, 0, now) else conf
     }
@@ -360,6 +369,20 @@ internal object CodaLogger {
         Snapshot(storage?.snapshot().orEmpty(), filter.copy(sinceMs = from), clearIndex)
     }
 
+    /**
+     * Reads recent entries for LiveLogs directly from the bounded in-memory ring buffer when warm,
+     * avoiding 800ms periodic disk flushes and 128 KiB segment re-reads on low-end TV boxes.
+     */
+    suspend fun readLive(filter: LogFilter = LogFilter(), limit: Int = 40): List<LogEntry> {
+        val count = limit.coerceIn(1, LogQueue.LIVE_WINDOW)
+        val (inMemory, warm) = synchronized(gate) {
+            queue.liveSnapshot(count, filter) to (queue.liveCount() >= count)
+        }
+        if (warm || inMemory.size >= count) return inMemory
+        val disk = read(filter, count, 0)
+        return if (disk.size >= inMemory.size) disk else inMemory
+    }
+
     suspend fun read(filter: LogFilter = LogFilter(), limit: Int = 200, offset: Int = 0) = withContext(Dispatchers.IO) {
         val snap = snapshot(filter)
         val context = currentCoroutineContext()
@@ -373,9 +396,44 @@ internal object CodaLogger {
         val snap = snapshot(filter)
         val context = currentCoroutineContext()
         val header = if (enabled(LogLevel.ERROR)) DiagnosticEnvironment.header(format) else null
-        LogStorage.export(snap.files, snap.filter, format, output, header) {
+        val attachments = if (format == LogFormat.ZIP && enabled(LogLevel.ERROR)) buildZipAttachments() else emptyMap()
+        LogStorage.export(snap.files, snap.filter, format, output, header, attachments) {
             context.ensureActive()
             clearIndex == snap.clearIndex
+        }
+    }
+
+    private fun buildZipAttachments(): Map<String, String> = buildMap {
+        put("environment.json", DiagnosticEnvironment.header(LogFormat.JSONL))
+        runCatching {
+            val perf = PlaybackPerformance.snapshot(android.os.SystemClock.elapsedRealtime())
+            val obj = org.json.JSONObject()
+                .put("items", perf.items)
+                .put("loadsStarted", perf.loadsStarted)
+                .put("firstAudioMs", perf.firstAudioMs ?: org.json.JSONObject.NULL)
+                .put("firstAudioP50Ms", perf.firstAudioP50Ms ?: org.json.JSONObject.NULL)
+                .put("firstAudioP95Ms", perf.firstAudioP95Ms ?: org.json.JSONObject.NULL)
+                .put("playedMs", perf.playedMs)
+                .put("rebufferCount", perf.rebufferCount)
+                .put("rebufferMs", perf.rebufferMs)
+                .put("networkBytes", perf.networkBytes)
+                .put("cacheBytes", perf.cacheBytes)
+                .put("localBytes", perf.localBytes)
+            put("performance-summary.json", obj.toString(2))
+        }
+        runCatching {
+            val netErrors = NetworkEvents.errors.value
+            val net = NetworkSettings.current
+            val summary = buildString {
+                appendLine("http=${net.http.name} direct=${net.direct} systemDns=${net.systemDns} fakeIp=${net.fakeIp} local=${net.local} audio=${net.audio}")
+                appendLine("recentErrors=${netErrors.size}")
+                netErrors.take(40).forEach { err ->
+                    append(err.time).append(' ').append(err.stage.name).append(' ').append(err.issue.name)
+                    err.status?.let { append(" status=").append(it) }
+                    appendLine()
+                }
+            }
+            put("network-summary.txt", summary)
         }
     }
 }

@@ -104,6 +104,8 @@ internal class PlaybackQueueController(
             field = value
             refreshTransport()
         }
+    /** Disabled while Coda Connect routes playback to a remote TV so local events never overwrite PlayerQueue. */
+    var publishingEnabled = true
     private var restorePlayRequested = false
     private var restoreRepeatOverride: Int? = null
     private var restoreShuffleOverride: Boolean? = null
@@ -516,6 +518,26 @@ internal class PlaybackQueueController(
         return true
     }
 
+    /** Removes all items after the current slot in logical playback order without interrupting current playback. */
+    fun clearUpcoming(): Boolean {
+        val snapshot = snapshot()
+        val currentIndex = snapshot.currentIndex
+        if (currentIndex < 0 || currentIndex >= snapshot.slots.lastIndex) return false
+        val upcomingIds = snapshot.slots.drop(currentIndex + 1).mapTo(HashSet()) { it.id }
+        val doomed = (0 until exoPlayer.mediaItemCount).mapNotNull { physicalIndex ->
+            val slotId = exoPlayer.getMediaItemAt(physicalIndex).queueSlotId()
+            if (slotId != null && slotId in upcomingIds) physicalIndex else null
+        }.sortedDescending()
+        if (doomed.isEmpty()) return false
+        markRestoreSuperseded()
+        if (!exoPlayer.shuffleModeEnabled && doomed.size == doomed.first() - doomed.last() + 1) {
+            exoPlayer.removeMediaItems(doomed.last(), doomed.first() + 1)
+        } else {
+            doomed.forEach(exoPlayer::removeMediaItem)
+        }
+        return true
+    }
+
     fun indexOf(id: String?) = contents().slots.indexOfFirst { it.id == id }
 
     fun replaceResource(index: Int, item: MediaItem) {
@@ -602,12 +624,14 @@ internal class PlaybackQueueController(
     /** Commands can arrive before ExoPlayer has dispatched the previous seek's onEvents. */
     fun snapshot(): PlaybackQueue {
         val published = PlayerQueue.state.value
+        if (!publishingEnabled) return published
         return if (publishedArrangement === contents() &&
             published.currentId == exoPlayer.currentMediaItem?.queueSlotId() &&
             published.slots.size == exoPlayer.mediaItemCount) published else publish()
     }
 
     fun publish(): PlaybackQueue {
+        if (!publishingEnabled) return PlayerQueue.state.value
         val state = contents()
         publishedArrangement = state
         PlayerQueue.publish(state.playbackSlots, exoPlayer.currentMediaItem?.queueSlotId())
@@ -667,7 +691,7 @@ internal class PlaybackQueueController(
     }
 
     private fun save() {
-        if (!closed) store.save(capture())
+        if (!closed && publishingEnabled) store.save(capture())
     }
 
     private fun schedulePositionSaveIfPlaying() {

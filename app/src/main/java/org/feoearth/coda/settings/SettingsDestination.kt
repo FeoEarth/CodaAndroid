@@ -9,6 +9,7 @@ import org.feoearth.coda.transfer.TransferSettings
 
 internal enum class SettingsPage(val title: String, val parent: SettingsPage? = null) {
     Overview("设置"),
+    TvDisplay("电视显示与遥控"),
     General("通用"), Playback("播放与音质"), AutoMix("AutoMix"), Lyrics("歌词"),
     Sources("自定义源管理"), Plugins("插件"), Network("网络"),
     NetworkPermissions("网络权限管理", Network), NetworkStatus("网络诊断", Network),
@@ -22,7 +23,9 @@ internal enum class SettingsPage(val title: String, val parent: SettingsPage? = 
     PluginLogs("插件日志", PluginDiagnostics),
     PluginCatalog("选择插件", Plugins), PluginReview("安装审核", Plugins),
     Licenses("开源许可与致谢", About),
-    Vehicle("车载", Devices), BluetoothLyrics("蓝牙歌词", Devices),
+    Vehicle("车载", Devices), BluetoothLyrics("蓝牙歌词", Devices), TvConnect("电视互联与遥控", Devices),
+    TvDevice("电视详情", TvConnect), TvRemotePreferences("遥控器偏好", TvConnect),
+    TvAccounts("电视账号与登录", TvDevice), TvAccess("已授权设备", TvDevice), TvLogs("电视诊断与日志", TvDevice),
     LiveLogs("实时日志", Diagnostics), HistoryLogs("历史日志", Diagnostics),
     Errors("异常记录", Diagnostics), Traces("链路追踪", Diagnostics), Performance("性能诊断", Diagnostics);
 
@@ -63,6 +66,7 @@ internal fun SettingsDestination(
                 SyncLink(model.sync.connected, model.sync.status?.failed == true, navigate)
             })
         }
+        SettingsPage.TvDisplay -> Form { TvDisplaySettingsPage(navigate) }
         SettingsPage.General -> Form { GeneralSettings(model) }
         SettingsPage.Playback -> PlaybackSettings(model, modifier, inset, bottom)
         SettingsPage.AutoMix -> Form { AutoMixSettings() }
@@ -87,6 +91,9 @@ internal fun SettingsDestination(
         SettingsPage.Devices -> Form { DeviceSettings(navigate) }
         SettingsPage.Vehicle -> Form { VehicleSettings() }
         SettingsPage.BluetoothLyrics -> Form { BluetoothLyricsSettingsContent() }
+        SettingsPage.TvConnect, SettingsPage.TvDevice, SettingsPage.TvAccounts, SettingsPage.TvAccess,
+        SettingsPage.TvLogs -> Form { TvConnectSettingsPage(model, page, navigate) }
+        SettingsPage.TvRemotePreferences -> Form { RemotePreferences() }
         SettingsPage.Diagnostics -> DiagnosticsSettings(modifier, inset, bottom, navigate)
         SettingsPage.LiveLogs, SettingsPage.HistoryLogs, SettingsPage.Errors,
         SettingsPage.Traces, SettingsPage.Performance -> LogViewer(page, modifier, inset, bottom)

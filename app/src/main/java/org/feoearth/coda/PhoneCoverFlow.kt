@@ -8,6 +8,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -30,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -425,7 +427,7 @@ internal class CoverFlowWindowTransition(
         private set
 
     val isExiting: Boolean get() = exitSnapshot != null
-    val isEntering: Boolean get() = enterProgress.value < 0.999f
+    val isEntering: Boolean by derivedStateOf { enterProgress.value < 0.999f }
     val isActive: Boolean get() = isExiting || isEntering
 
     private var job: Job? = null
@@ -522,6 +524,7 @@ internal fun PhoneCoverFlowHost(
     modifier: Modifier = Modifier,
 ) {
     val wide = LocalWideBrowse.current
+    val tvActive = LocalTvEnvironment.current.active
     val floorColor = CoverFlowReflection.floorColor(darkTheme)
     val playback = rememberCoverFlowPlayback(model)
     val flipState = rememberCoverFlowFlipState()
@@ -541,9 +544,9 @@ internal fun PhoneCoverFlowHost(
     val localTracks = localCoverFlowTracks((page as? CoverFlowPage.Songs)?.destination?.page == PhonePage.Files ||
         (displayedPage as? CoverFlowPage.Songs)?.destination?.page == PhonePage.Files)
 
-    // Dismiss any keyboard when entering landscape Cover Flow.
-    LaunchedEffect(Unit) {
-        focusManager.clearFocus()
+    // TV owns focus at the stage level, including loading and empty states.
+    LaunchedEffect(tvActive) {
+        if (!tvActive) focusManager.clearFocus()
     }
 
     val enabledProviders = model.musicAccounts.providers
@@ -1027,7 +1030,12 @@ internal fun PhoneCoverFlowHost(
         }
     }
 
-    val resolved = resolveRow(displayedPage)
+    val resolved by remember(
+        displayedPage, page, songSource, albumProvider, downloads, localTracks,
+        scriptClouds, enabledProviders, wide, labels,
+    ) {
+        derivedStateOf { resolveRow(displayedPage) }
+    }
     LaunchedEffect(isTurning, resolved.title) {
         if (!isTurning) stablePageTitle = resolved.title
     }
@@ -1051,7 +1059,8 @@ internal fun PhoneCoverFlowHost(
                 val p = windowTransition.enterProgress.value
                 translationX = if (p < 0.999f) windowTransition.enterDirection * size.width * (1f - p) else 0f
             }
-            .background(floorColor),
+            .background(floorColor)
+            .focusable(tvActive && resolved.items.isEmpty()),
     ) {
         if (resolved.items.isNotEmpty()) {
             CoverFlowView(
@@ -1136,6 +1145,8 @@ internal fun PhoneCoverFlowHost(
             }
         }
 
+        // TV has a separate navigation row and keeps the artwork area clear.
+        if (tvActive) return@Box
         // Keep long titles clear of both the account pill and the two trailing buttons.
         val titleInset = if (wide) 180.dp else LocalLandscapeSideInset.current + 56.dp
         Box(

@@ -35,8 +35,11 @@ internal class AccountTransfer(
         return Export(LoginTransfer.encode(accounts), accounts.size, unconfirmed)
     }
 
-    fun import(text: String): String {
-        val items = LoginTransfer.decode(text)
+    fun import(text: String): String = importAccounts(LoginTransfer.decode(text)).message
+
+    class ImportResult(val imported: Int, val message: String)
+
+    fun importAccounts(items: List<PluginLogin>): ImportResult {
         val records = snapshot()
         val verified = mutableMapOf<PluginRecord, MutableList<PluginLogin>>()
         val missing = linkedSetOf<String>()
@@ -67,13 +70,14 @@ internal class AccountTransfer(
         val count = verified.values.sumOf { it.size }
         CodaLogger.event(LogModule.ACCOUNT, "login.import", value = count.toLong())
         if (invalid + unknown > 0) CodaLogger.event(LogModule.ACCOUNT, "login.unverified", LogLevel.WARN, (invalid + unknown).toLong())
-        return buildList {
+        val message = buildList {
             if (count > 0) add("已导入 $count 个账号，可在列表中启用")
             if (active > 0) add("已跳过 $active 个当前账号")
             if (invalid > 0) add("$invalid 个账号凭证失效或身份不符")
             if (unknown > 0) add("$unknown 个账号无法验证，请检查插件与网络后重试")
             if (missing.isNotEmpty()) add("请先安装并启用支持登录的插件（${missing.joinToString("、", limit = 5)}），再从剪贴板导入")
         }.joinToString("。")
+        return ImportResult(count, message)
     }
 
     // A separate worker, in-memory cookie jar and empty secrets prevent the active profile

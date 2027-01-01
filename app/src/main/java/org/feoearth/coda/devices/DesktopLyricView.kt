@@ -73,7 +73,7 @@ internal class DesktopLyricView(context: Context) : View(context) {
         resize.cancel()
         target.set(left.toFloat(), line.boxTop.toFloat(), (left + line.boxWidth).toFloat(),
             (line.boxTop + line.boxHeight).toFloat())
-        if (changingLine && line.hasBackground && panel != target && ValueAnimator.areAnimatorsEnabled()) {
+        if (changingLine && line.hasBackground && panel != target && animationsEnabled(context.contentResolver)) {
             from.set(panel)
             resize.start()
         } else panel.set(target)
@@ -108,7 +108,7 @@ internal class DesktopLyricView(context: Context) : View(context) {
     override fun onDraw(canvas: Canvas) {
         val line = block ?: return
         val time = clock.position(System.nanoTime())
-        line.draw(canvas, left, time, !ValueAnimator.areAnimatorsEnabled(), panel)
+        line.draw(canvas, left, time, !animationsEnabled(context.contentResolver), panel)
         if (clock.rate <= 0.0) return
         val next = line.nextChange(time)
         if (next <= time) {

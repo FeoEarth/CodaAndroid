@@ -150,9 +150,9 @@ internal object QQMusicQrc {
         }
     }
 
-    private val threadInflater = ThreadLocal.withInitial { java.util.zip.Inflater() }
-    private val threadDecoder = ThreadLocal.withInitial { Charsets.UTF_8.newDecoder() }
-    private val threadScratch = ThreadLocal.withInitial { ByteArray(4096) }
+    private val threadInflater = threadLocalValue { java.util.zip.Inflater() }
+    private val threadDecoder = threadLocalValue { Charsets.UTF_8.newDecoder() }
+    private val threadScratch = threadLocalValue { ByteArray(4096) }
 
     fun decryptPlugin(payload: String): String =
         payload.takeIf { it.length <= MAX_LYRIC_BYTES * 2 }?.let(::decrypt)

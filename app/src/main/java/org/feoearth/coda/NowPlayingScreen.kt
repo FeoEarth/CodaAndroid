@@ -80,7 +80,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.media3.common.Player
 import kotlinx.coroutines.delay
 
-private enum class NowPlayingPage { Cover, Lyrics, Comments, Queue, Favorite }
+private enum class NowPlayingPage { Cover, Lyrics, Comments, Queue, Favorite, Remote }
 private enum class PlayerMenu(val title: String) {
     Actions("更多播放操作"), Artists("查看歌手"), LyricSource("歌词来源"), SleepTimer("睡眠定时"),
 }
@@ -94,8 +94,19 @@ internal fun PlayerScreen(
     val globalCover = shared.movesCoverFromDock
     val track = model.current
     var panel by rememberSaveable { mutableStateOf<NowPlayingPage?>(null) }
-    // The panel follows playback. Save visibility only, never a stale copy of the song or its plugin data.
     var showFavorite by rememberSaveable { mutableStateOf(false) }
+    val target = LocalRemoteTarget.current
+    val remote = LocalPlayerRemote.current
+    LaunchedEffect(remote?.requested, target?.deviceId, expanded) {
+        if (expanded && remote?.requested == true && target != null) {
+            showFavorite = false
+            panel = NowPlayingPage.Remote
+            remote.requested = false
+        } else if (target == null && panel == NowPlayingPage.Remote) {
+            panel = null
+        }
+    }
+    // The panel follows playback. Save visibility only, never a stale copy of the song or its plugin data.
     var controlActivity by remember { mutableIntStateOf(0) }
     var touchingControls by remember { mutableStateOf(false) }
     val lyricList = key(track?.id) { rememberLazyListState() }
@@ -116,7 +127,13 @@ internal fun PlayerScreen(
                 val tabletPortrait = layout == NowPlayingLayout.TabletPortrait
                 val landscape = layout == NowPlayingLayout.Landscape
                 val main = if (model.showPlayerLyrics || layout.showsSidePanel) NowPlayingPage.Lyrics else NowPlayingPage.Cover
-                val page = if (showFavorite) NowPlayingPage.Favorite else panel ?: main
+                val remoteOnly = track == null && target != null
+                val page = when {
+                    remoteOnly -> NowPlayingPage.Remote
+                    showFavorite -> NowPlayingPage.Favorite
+                    panel == NowPlayingPage.Remote && target == null -> main
+                    else -> panel ?: main
+                }
                 PlayerBackdrop(shared, renderer, track, model.playing, expanded && !transitioning,
                     page == NowPlayingPage.Cover, layout,
                     safeWidth, safeHeight, insets.calculateBottomPadding())
@@ -127,6 +144,13 @@ internal fun PlayerScreen(
                     qualityMenu = false
                     when (requested) {
                         null -> showFavorite = false // A late save during the exit animation must never reopen the panel.
+                        NowPlayingPage.Remote -> {
+                            if (remoteOnly) close()
+                            else {
+                                panel = NowPlayingPage.Remote.takeUnless { page == it }
+                                showFavorite = false
+                            }
+                        }
                         NowPlayingPage.Lyrics -> {
                             if (!layout.showsSidePanel) model.changePlayerLyrics(page != NowPlayingPage.Lyrics)
                             panel = null
@@ -141,7 +165,7 @@ internal fun PlayerScreen(
                         }
                     }
                 }
-                BackHandler(expanded && (panel != null || showFavorite)) {
+                BackHandler(expanded && !remoteOnly && (panel != null || showFavorite)) {
                     focus.clearFocus()
                     if (showFavorite) showFavorite = false else panel = null
                 }
@@ -294,6 +318,7 @@ private fun FloatingPlaybackControls(
     val lyrics = page == NowPlayingPage.Lyrics
     val full = lyrics || page == NowPlayingPage.Cover
     val transition = updateTransition(!collapsed, label = "Floating lyric controls")
+    val controlsActive by remember(transition) { derivedStateOf { transition.currentState || transition.targetState } }
     val reduced = LocalReducedMotion.current
     Box(modifier) {
         val annotation = transition.animateFloat(transitionSpec = {
@@ -324,7 +349,7 @@ private fun FloatingPlaybackControls(
                 val interactive = full && !collapsed
                 Column(if (full) Modifier else Modifier.clearAndSetSemantics {}) {
                     PlayerControlLayer(transition, metrics.progressHeight, 180.dp, 25, 75) {
-                        PlayerScrubber(model, qualityMenu, onQualityMenuChange, metrics, enabled = interactive)
+                        PlayerScrubber(model, qualityMenu, onQualityMenuChange, metrics, enabled = interactive, active = controlsActive)
                     }
                     Spacer(Modifier.height(metrics.progressGap))
                     PlayerControlLayer(transition, metrics.transportHeight, 165.dp, 50, 50) {
@@ -332,7 +357,7 @@ private fun FloatingPlaybackControls(
                     }
                     Spacer(Modifier.height(metrics.transportGap))
                     PlayerControlLayer(transition, metrics.volumeHeight, 148.dp, 75, 25) {
-                        PlayerVolume(thickness = metrics.sliderHeight, sliderHeight = metrics.volumeHeight, enabled = interactive)
+                        PlayerVolume(thickness = metrics.sliderHeight, sliderHeight = metrics.volumeHeight, enabled = interactive, model = model)
                     }
                     Spacer(Modifier.height(metrics.utilityGap))
                 }
@@ -410,7 +435,7 @@ private fun TabletLandscapePlayer(
                     Spacer(Modifier.height(plan.progressGap))
                     PlayerTransport(model, plan.transportHeight, plan.scale)
                     Spacer(Modifier.height(plan.transportGap))
-                    PlayerVolume(thickness = plan.sliderHeight, sliderHeight = plan.volumeHeight)
+                    PlayerVolume(thickness = plan.sliderHeight, sliderHeight = plan.volumeHeight, model = model)
                     Spacer(Modifier.height(plan.footerGap))
                     PlayerUtilityBar(model, page, selectPage, allowsCover = false, modifier = Modifier.height(plan.footerHeight))
                 }
@@ -496,7 +521,7 @@ private fun PortraitPlayerContent(
                     Spacer(Modifier.height(12.dp))
                     Spacer(Modifier.height(plan.metrics.overlayHeight))
                 } else {
-                    PlayerTrackInfo(model, track, Modifier.width(plan.controlsWidth), panelHeader,
+                    if (track != null) PlayerTrackInfo(model, track, Modifier.width(plan.controlsWidth), panelHeader,
                         favoriteSelected = displayed == NowPlayingPage.Favorite,
                         toggleFavoritePanel = { selectPage(NowPlayingPage.Favorite) },
                         openCollection = openCollection, headingMotion = heading)
@@ -549,6 +574,9 @@ private fun PlayerContent(
                 }
                 NowPlayingPage.Favorite -> if (track != null) {
                     key(track.id) { FavoritePanel(model, track, onCloseFavorite) }
+                }
+                NowPlayingPage.Remote -> if (active && page == visible) {
+                    PlayerRemotePanel(model, separateTransport = metrics == null)
                 }
                 NowPlayingPage.Cover -> Unit
             }
@@ -644,9 +672,10 @@ internal fun Track.artistDestinations(): List<CatalogEntry> {
 internal fun PlayerTrackMenu(
     model: CodaModel, track: Track, modifier: Modifier = Modifier, tint: Color = Color.White,
     openDestination: ((CatalogEntry) -> Unit)? = null, hasQualityBadge: Boolean = true,
+    menuVisibility: MutableState<Boolean> = remember(track.id) { mutableStateOf(false) },
     playbackActions: (@Composable (() -> Unit) -> Unit)? = null,
 ) {
-    var menu by remember(track.id) { mutableStateOf(false) }
+    var menu by menuVisibility
     var similar by remember(track.id) { mutableStateOf(false) }
     var manualLyrics by remember(track.id) { mutableStateOf(false) }
     if (similar) SimilarSongsDialog(track, model) { similar = false }
@@ -798,15 +827,22 @@ private fun PlayerUtilityBar(
     modifier: Modifier = Modifier, enabled: Boolean = true,
 ) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { AudioOutputButton(enabled = enabled) }
-        Spacer(Modifier.width(12.dp))
+        val tv = LocalRemoteTarget.current
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (tv != null) {
+                PlayerButton(TvIcons.Remote, "电视遥控器", selected = page == NowPlayingPage.Remote,
+                    enabled = enabled, glyph = 22.dp) { select(NowPlayingPage.Remote) }
+            }
+            AudioOutputButton(iconOnly = tv != null, enabled = enabled, model = model, playerUtility = tv != null)
+        }
+        Spacer(Modifier.width(if (tv == null) 12.dp else 4.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             PlayerButton(PlayerIcons.Comments, "歌曲评论", selected = page == NowPlayingPage.Comments,
                 enabled = enabled && model.current != null, glyph = 20.dp) { select(NowPlayingPage.Comments) }
             PlayerButton(Icons.AutoMirrored.Filled.List, "待播队列", selected = page == NowPlayingPage.Queue,
-                enabled = enabled, glyph = 20.dp) { select(NowPlayingPage.Queue) }
+                enabled = enabled && (tv == null || model.current != null), glyph = 20.dp) { select(NowPlayingPage.Queue) }
             PlayerButton(PlayerIcons.Lyrics, if (page == NowPlayingPage.Lyrics && allowsCover) "显示封面" else "显示歌词",
-                selected = page == NowPlayingPage.Lyrics, enabled = enabled, glyph = 20.dp) { select(NowPlayingPage.Lyrics) }
+                selected = page == NowPlayingPage.Lyrics, enabled = enabled && (tv == null || model.current != null), glyph = 20.dp) { select(NowPlayingPage.Lyrics) }
         }
     }
 }
@@ -814,10 +850,14 @@ private fun PlayerUtilityBar(
 @Composable
 private fun PlayerScrubber(
     model: CodaModel, qualityMenu: Boolean, onQualityMenuChange: (Boolean) -> Unit,
-    metrics: PlayerControlMetrics? = null, enabled: Boolean = true,
+    metrics: PlayerControlMetrics? = null, enabled: Boolean = true, active: Boolean = true,
 ) {
     PlaybackProgress(model, rowHeight = metrics?.progressHeight ?: 44.dp, enabled = enabled) {
-        NowPlayingQualityControl(model, qualityMenu, onQualityMenuChange, Modifier.align(Alignment.BottomCenter).widthIn(max = 148.dp), enabled)
+        NowPlayingQualityControl(
+            model, qualityMenu, onQualityMenuChange,
+            Modifier.align(Alignment.BottomCenter).widthIn(max = 148.dp),
+            enabled = enabled, active = active,
+        )
     }
 }
 
@@ -825,6 +865,7 @@ private fun PlayerScrubber(
 internal fun PlaybackProgress(
     model: CodaModel, modifier: Modifier = Modifier, tint: Color = Color.White,
     rowHeight: Dp = 44.dp, docked: Boolean = false, enabled: Boolean = true, thickness: Dp = 5.dp,
+    compactTimeline: Boolean = false,
     center: @Composable BoxScope.() -> Unit = {},
 ) {
     val track = model.current
@@ -873,10 +914,12 @@ internal fun PlaybackProgress(
             // Give the rail priority over the badge's expanded accessibility target.
             center()
             Column(Modifier.align(Alignment.Center).wrapContentHeight(unbounded = true).fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                verticalArrangement = Arrangement.spacedBy(if (compactTimeline) 0.dp else 5.dp)) {
                 PlayerSlider(state, progress, "播放进度", thickness, enabled = canSeek,
-                    tint = tint, height = 24.dp, begin = begin, commit = commit)
-                PlaybackProgressLabels(model, state, duration, tint.copy(alpha = .55f))
+                    tint = tint, height = if (compactTimeline) 20.dp else 24.dp, begin = begin,
+                    tvTimeline = compactTimeline, commit = commit)
+                PlaybackProgressLabels(model, state, duration, tint.copy(alpha = if (compactTimeline) .92f else .55f),
+                    playhead = if (compactTimeline) progress else null)
             }
         }
     }
@@ -885,6 +928,7 @@ internal fun PlaybackProgress(
 @Composable
 private fun PlaybackProgressLabels(
     model: CodaModel, state: PlayerSliderState, duration: Long, secondary: Color, modifier: Modifier = Modifier,
+    playhead: (() -> Float)? = null,
 ) {
     val safeDuration = duration.coerceAtLeast(0L)
     val packedSeconds by remember(model, state, safeDuration) {
@@ -897,6 +941,10 @@ private fun PlaybackProgressLabels(
     }
     val elapsedMs = (packedSeconds ushr 32) * 1_000L
     val remainingMs = (packedSeconds and 0xFFFF_FFFFL) * 1_000L
+    if (playhead != null) {
+        TvTimelineLabels(timeText(elapsedMs), "−" + timeText(remainingMs), secondary) { state.position(playhead()) }
+        return
+    }
     val digits = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(timeText(elapsedMs), fontSize = 13.sp, lineHeight = 15.sp, color = secondary, style = digits, maxLines = 1)
@@ -906,7 +954,7 @@ private fun PlaybackProgressLabels(
 }
 
 @Composable
-private fun PlayerTransport(
+internal fun PlayerTransport(
     model: CodaModel, height: Dp, maxGlyphScale: Float = 1f, enabled: Boolean = true,
 ) = BoxWithConstraints(Modifier.fillMaxWidth()) {
     val glyphScale = minOf(maxGlyphScale, maxWidth / 280.dp)

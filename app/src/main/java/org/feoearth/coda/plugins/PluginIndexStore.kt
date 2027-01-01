@@ -4,8 +4,6 @@ package org.feoearth.coda
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 
 internal data class PluginIndexEntry(
     val id: String,
@@ -96,7 +94,7 @@ internal class PluginSubscriptions(private val folder: File) {
         val tmp = File.createTempFile("index", ".tmp", folder)
         try {
             tmp.outputStream().use { it.write(payload); it.fd.sync() }
-            Files.move(tmp.toPath(), file.toPath(), ATOMIC_MOVE)
+            StorageFiles.move(tmp, file)
             saved[index.url] = index
         } finally {
             tmp.delete()
@@ -106,7 +104,7 @@ internal class PluginSubscriptions(private val folder: File) {
     @Synchronized
     fun remove(url: String) {
         if (url !in saved) return
-        Files.deleteIfExists(target(url).toPath())
+        StorageFiles.deleteIfExists(target(url))
         saved.remove(url)
     }
 

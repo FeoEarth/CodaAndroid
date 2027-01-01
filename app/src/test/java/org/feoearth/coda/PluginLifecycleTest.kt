@@ -3,6 +3,8 @@ package org.feoearth.coda
 
 import android.app.Application
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.media3.common.FlagSet
+import androidx.media3.common.Player
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,8 +21,11 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.lang.reflect.Proxy
+import java.net.URI
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.FutureTask
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.ZipEntry
@@ -42,6 +47,7 @@ class PluginLifecycleTest {
         var login: ((String, String, JSONArray) -> Any?)? = null
         var lyricLookup: ((String, JSONArray) -> Any?)? = null
         var playlists: ((String, JSONArray) -> Any?)? = null
+        var reports: LinkedBlockingQueue<Pair<String, JSONObject>>? = null
         var profile: ((JSONObject) -> JSONObject)? = null
         var refresh: (() -> JSONObject)? = null
         val checked = mutableListOf<JSONObject>()
@@ -54,6 +60,7 @@ class PluginLifecycleTest {
                 .also { if (profile != null) it.getJSONObject("auth@1").put("getProfile", true) }
                 .also { if (refresh != null) it.getJSONObject("auth@1").put("refreshSession", true) }
                 .also { if (lyricLookup != null) it.put("lyrics@1", JSONObject().put("getLyrics", true)) }
+                .also { if (reports != null) it.put("reports@1", JSONObject().put("reportPlayback", true).put("recentPlay", true)) }
                 .also { if (playlists != null) it
                     .put("catalog@1", JSONObject().put("getPlaylistDetail", true))
                     .put("library@1", JSONObject().put("getLikedSongs", true).put("getUserPlaylists", true)) }
@@ -70,6 +77,10 @@ class PluginLifecycleTest {
             return JSONObject().put(source, registration(key, source))
         }
         override fun invoke(key: String, source: String, capability: String, member: String, args: JSONArray): Any? {
+            if (capability == "reports@1") {
+                requireNotNull(reports).add(member to args.getJSONObject(0))
+                return null
+            }
             if (capability == "search@1" || capability == "lyrics@1") return requireNotNull(lyricLookup)(member, args)
             if (capability == "catalog@1" || capability == "library@1") return requireNotNull(playlists)(member, args)
             if (member in setOf("sendSmsCode", "smsLogin", "webLogin", "cancelLogin", "createQr", "checkLogin", "cancelQr"))
@@ -93,10 +104,12 @@ class PluginLifecycleTest {
     private fun PluginLifecycle.stage(version: Int, id: String = "alpha", source: String = "qq", playlists: Boolean = false): StagedPlugin =
         (packages.inspect(archive(version, id, source, playlists).inputStream(), "local") as PluginImport.Bundle).staged
 
-    private fun archive(version: Int, id: String, source: String, playlists: Boolean = false, lyrics: Boolean = false): ByteArray {
+    private fun archive(version: Int, id: String, source: String, playlists: Boolean = false, lyrics: Boolean = false,
+        reports: Boolean = false): ByteArray {
         val caps = JSONArray().put("auth@1").put("search@1")
         if (playlists) caps.put("catalog@1").put("library@1")
         if (lyrics) caps.put("lyrics@1")
+        if (reports) caps.put("reports@1")
         val doc = """{"coda":1,"id":"$id","main":"index.js","name":"Unit","version":"1.0.$version",
          "permissions":["storage","secrets","net"],"hosts":["example.org"],"secrets":["session"],
          "android":{"services":[{"id":"sign","source":"$source","route":"http://example.org:8899/sign",
@@ -143,6 +156,100 @@ class PluginLifecycleTest {
             hub.set(null, oldHub)
             gateway.set(null, oldRouter)
         }
+    }
+
+    private fun withReportingPlugin(
+        test: (PluginLifecycle, ResolvedPlayback, LinkedBlockingQueue<Pair<String, JSONObject>>) -> Unit,
+    ) = withStore { store, engine, _ ->
+        val calls = LinkedBlockingQueue<Pair<String, JSONObject>>()
+        engine.reports = calls
+        val bytes = archive(1, "alpha", "netease", reports = true)
+        val staged = (store.packages.inspect(bytes.inputStream(), "local") as PluginImport.Bundle).staged
+        val grants = PluginHub.defaults(staged.manifest).withFeature("reports", true)
+        store.install(staged, true, grants)
+        val song = Track("702", "原曲", "歌手", duration = 90_000, sourceId = "netease", remoteId = "702")
+        val stream = ResolvedPlayback(
+            PlaybackOrigin(song, PlaybackAttempt.Custom, scriptId = "lx", customProvider = MusicProvider.QQ,
+                matchedTrackId = "qq:other"),
+            OfficialAudio(URI("https://cdn.example.org/full"), AudioQuality.Lossless,
+                verification = AudioVerification.Verified, sourceId = "lx", sourceRevision = "lx-v1",
+                sourcePlatform = "tx", matchedTrackId = "qq:other"),
+        )
+        withRouter(store) { test(store, stream, calls) }
+    }
+
+    @Test @Config(sdk = [35])
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    fun lxPlaybackReportsTheOriginalSongOnceThroughItsOwnPlugin() = withReportingPlugin { _, stream, calls ->
+        val song = stream.origin.track
+        val item = song.mediaItemFrom(0)
+        var position = 0L
+        val player = Proxy.newProxyInstance(Player::class.java.classLoader, arrayOf(Player::class.java)) { _, method, _ ->
+            when (method.name) {
+                "addListener", "removeListener" -> null
+                "getCurrentMediaItem" -> item
+                "getCurrentPosition" -> position
+                "getDuration" -> song.duration
+                "getPlaybackState" -> Player.STATE_READY
+                "isPlaying" -> true
+                else -> error(method.name)
+            }
+        } as Player
+        val reporter = ScriptPlayReporter(player) { stream.playbackReport(player.duration) }
+        val events = Player.Events(FlagSet.Builder().add(Player.EVENT_IS_PLAYING_CHANGED).build())
+        try {
+            reporter.onEvents(player, events)
+            position = 27_000L
+            reporter.onEvents(player, events)
+        } finally {
+            reporter.close()
+        }
+        fun next(member: String): JSONObject {
+            val call = requireNotNull(calls.poll(5, TimeUnit.SECONDS))
+            assertEquals(member, call.first)
+            return call.second
+        }
+        val start = next("reportPlayback")
+        assertEquals("start", start.getString("type"))
+        assertEquals("lossless", start.getString("quality"))
+        assertEquals("702", start.getJSONObject("song").getString("id"))
+        assertEquals("702", next("recentPlay").getString("id"))
+        val end = next("reportPlayback")
+        assertEquals("end", end.getString("type"))
+        assertEquals("702", end.getJSONObject("song").getString("id"))
+        assertEquals(27.0, end.getDouble("progress"), 0.0)
+    }
+
+    @Test @Config(sdk = [35])
+    fun lxPlaybackPreservesMediaChecksAndReportAuthorization() = withReportingPlugin { store, stream, _ ->
+        val song = stream.origin.track
+        val report = requireNotNull(stream.playbackReport(song.duration))
+        assertEquals(MusicProvider.Netease, report.platform.provider)
+        val sameSource = stream.copy(
+            origin = stream.origin.copy(customProvider = MusicProvider.Netease, matchedTrackId = song.id),
+            audio = stream.audio.copy(sourcePlatform = "wy", matchedTrackId = song.id),
+        )
+        assertTrue(report.matches(sameSource.playbackReport(song.duration)))
+        assertNull(stream.playbackReport(30_000))
+        assertNull(stream.copy(audio = stream.audio.copy(preview = true)).playbackReport(song.duration))
+        assertNull(stream.copy(offline = true).playbackReport(song.duration))
+        assertNull(stream.copy(origin = stream.origin.copy(local = true)).playbackReport(song.duration))
+        assertNull(stream.copy(origin = PlaybackOrigin(song)).playbackReport(song.duration))
+        assertNull(stream.copy(origin = stream.origin.copy(foreignTrack = song)).playbackReport(song.duration))
+
+        fun media(provider: MusicProvider) = PluginMedia(provider, report.platform.revision, "https://cdn.example.org/full",
+            { store.record("alpha").grants }, LxRequestCancellation())
+        val official = ResolvedPlayback(PlaybackOrigin(song),
+            OfficialAudio(URI("https://cdn.example.org/full"), AudioQuality.Standard, pluginMedia = media(MusicProvider.Netease)))
+        assertTrue(report.matches(official.playbackReport(song.duration)))
+        assertNull(official.copy(audio = official.audio.copy(pluginMedia = media(MusicProvider.QQ))).playbackReport(song.duration))
+
+        store.change("alpha") { it.copy(grants = it.grants.withFeature("reports", false)) }
+        assertNull(stream.playbackReport(song.duration))
+        store.change("alpha") { it.copy(grants = it.grants.withFeature("reports", true)) }
+        val renewed = requireNotNull(stream.playbackReport(song.duration))
+        assertFalse(report.matches(renewed))
+        assertNull(official.playbackReport(song.duration))
     }
 
     @Test @Config(sdk = [35])
@@ -199,6 +306,39 @@ class PluginLifecycleTest {
                 ScriptPlatformAdapter(provider).lyricCandidates(query)
             }.code)
             assertEquals(2, calls.size)
+        }
+    }
+
+    @Test @Config(sdk = [35])
+    fun tvPlaylistReadCanRetryTheSamePluginHandleAfterFailure() = withStore { store, engine, _ ->
+        var attempts = 0
+        engine.playlists = { member, args ->
+            when (member) {
+                "getUserPlaylists" -> JSONArray("""[{"id":"0009","title":"测试歌单","data":{"slot":"my-list"}}]""")
+                "getPlaylistDetail" -> {
+                    val requested = args.getJSONObject(0)
+                    assertEquals("0009", requested.getString("id"))
+                    assertEquals("my-list", requested.getJSONObject("data").getString("slot"))
+                    if (++attempts == 1) throw PluginFailure("timeout", "unavailable")
+                    JSONObject("""{"songs":[{"id":"11","title":"测试曲目","artist":"测试歌手"}]}""")
+                }
+                else -> error(member)
+            }
+        }
+        val staged = store.stage(1, source = "demo", playlists = true)
+        store.install(staged, true, PluginHub.defaults(staged.manifest))
+        val provider = MusicProvider.of("demo")
+        PluginIdentities(store).save(provider, JSONObject().put("userid", "42"), JSONObject().put("userId", "42"), true, null)
+        withRouter(store) {
+            val entry = ScriptPlatformAdapter(provider).library(CatalogKind.Playlists).first { it.title == "测试歌单" }
+            val req = JSONObject().put("type", "collection").put("entry", TvConnectCatalog.entryToWireJson(entry))
+            fun read() = TvConnectCatalog.resolveCollection(RuntimeEnvironment.getApplication(), null, req)
+            val failed = read()
+            assertFalse(failed.getBoolean("ok"))
+            assertTrue(failed.has("error"))
+            val result = read()
+            assertTrue(result.getBoolean("ok"))
+            assertEquals("测试曲目", result.getJSONArray("tracks").getJSONObject(0).getString("title"))
         }
     }
 

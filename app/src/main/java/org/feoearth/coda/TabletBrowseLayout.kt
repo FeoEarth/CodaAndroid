@@ -45,7 +45,7 @@ internal fun rememberBrowseLayout(width: Dp, height: Dp, safeWidth: Dp, separati
     val activity = LocalActivity.current
     val density = LocalDensity.current
     val tablet = separating || configuration.smallestScreenWidthDp >= 600 || (safeWidth >= 720.dp && height >= 480.dp) ||
-        (activity?.isInMultiWindowMode == true && remember(activity, width, height, density) {
+        (activity?.inMultiWindowCompat == true && remember(activity, width, height, density) {
             val bounds = WindowMetricsCalculator.getOrCreate().computeMaximumWindowMetrics(activity).bounds
             with(density) { minOf(bounds.width(), bounds.height()).toDp() >= 600.dp }
         })

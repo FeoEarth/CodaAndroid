@@ -66,8 +66,8 @@ internal fun MusicLine(
 ) {
     val click = when {
         action == null -> Modifier
-        checked != null -> Modifier.toggleable(checked, enabled, Role.Checkbox) { action() }
-        else -> Modifier.clickable(enabled = enabled, onClick = action)
+        checked != null -> Modifier.tvControlOutline().toggleable(checked, enabled, Role.Checkbox) { action() }
+        else -> Modifier.tvControlOutline().clickable(enabled = enabled, onClick = action)
     }
     Row(Modifier.fillMaxWidth().then(click).heightIn(min = 64.dp).padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -125,7 +125,7 @@ internal fun PlaylistList(state: TransferController, lists: TransferCatalog, dir
     Bulk("显示 ${visible.size} · 已选 ${selected.size}", all, visible.isNotEmpty() && !state.busy) {
         state.selectVisible(visible, !all)
     }
-    LazyColumn(state = filter.scroll) {
+    LazyColumn(Modifier.tvListNavigation(filter.scroll), state = filter.scroll) {
         item { Hint(direction + "\n同名歌单不会自动合并。已关联的歌单默认增量同步。") }
         if (visible.isEmpty()) item { Hint(if (lists.sources.isEmpty()) "此账号没有可读取的歌单" else "没有符合条件的歌单") }
         items(visible, key = { it.id }) { entry ->
@@ -161,7 +161,7 @@ internal fun TargetList(lists: TransferCatalog, source: CatalogEntry, bind: (Lon
     val attempted = lists.links[source.id]?.creating
     FilterBar(filter, "搜索目标歌单", emptyList())
     val entries = remember(filter.query) { lists.destinations.filter { it.title.contains(filter.query.trim(), true) } }
-    LazyColumn(state = filter.scroll) {
+    LazyColumn(Modifier.tvListNavigation(filter.scroll), state = filter.scroll) {
         item {
             Hint("《${source.title}》仅可迁移到可编辑的自建歌单。")
             if (attempted != null) Hint("上次创建「$attempted」未确认。若已创建，请从下方选择，避免重复。")
@@ -197,7 +197,7 @@ internal fun PlanList(
         }
     }
     FilterBar(filter, "搜索歌单", if (report == null) listOf("待加入", "待核对") else listOf("未完成", "已完成"))
-    LazyColumn(state = filter.scroll) {
+    LazyColumn(Modifier.tvListNavigation(filter.scroll), state = filter.scroll) {
         item {
             Hint(direction)
             val present = preview.plans.sumOf { it.counts[Change.Present] ?: 0 }

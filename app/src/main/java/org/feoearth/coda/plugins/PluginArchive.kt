@@ -10,7 +10,6 @@ import java.io.OutputStream
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.nio.file.Files
 import java.security.DigestInputStream
 import java.security.MessageDigest
 import java.text.Normalizer
@@ -172,7 +171,7 @@ internal object PluginArchive {
         val lines = sortedMapOf<String, String>()
         var remaining = EXPANDED_LIMIT
         directory.walkTopDown().onFail { _, error -> throw error }.forEach { file ->
-            require(!Files.isSymbolicLink(file.toPath())) { "插件包含符号链接" }
+            require(!StorageFiles.symbolicLink(file)) { "插件包含符号链接" }
             if (file.isDirectory) return@forEach
             val relative = file.relativeTo(directory).invariantSeparatorsPath
             require(file.isFile && safePluginPath(relative) && lines.size < MAX_ENTRIES) { "插件文件无效" }

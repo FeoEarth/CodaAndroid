@@ -635,7 +635,8 @@ internal object OfficialAudioProbe {
             val format = (0 until extractor.trackCount).asSequence().map(extractor::getTrackFormat)
                 .firstOrNull { it.getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true } ?: return null
             fun integer(key: String) = if (format.containsKey(key)) format.getInteger(key) else 0
-            val bitDepth = integer("bits-per-sample").takeIf { it > 0 } ?: when (integer(MediaFormat.KEY_PCM_ENCODING)) {
+            val pcmEncoding = if (android.os.Build.VERSION.SDK_INT >= 24) integer(MediaFormat.KEY_PCM_ENCODING) else 0
+            val bitDepth = integer("bits-per-sample").takeIf { it > 0 } ?: when (pcmEncoding) {
                 android.media.AudioFormat.ENCODING_PCM_8BIT -> 8
                 android.media.AudioFormat.ENCODING_PCM_16BIT -> 16
                 android.media.AudioFormat.ENCODING_PCM_24BIT_PACKED -> 24

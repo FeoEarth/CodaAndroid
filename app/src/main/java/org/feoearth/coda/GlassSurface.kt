@@ -265,13 +265,15 @@ internal class GlassRecording(
         val coordinates: LayoutCoordinates? = null,
         val outsetPx: Float = 0f,
         val request: IntRect? = null,
-        val sampleBounds: IntRect? = null,
-        val sampleFrame: Long = 0L,
+        var sampleBounds: IntRect? = null,
+        var sampleFrame: Long = 0L,
         val projection: GlassProjection = GlassProjection(),
     )
     private data class SourceGeometry(val size: IntSize, val origin: Offset, val axisX: Offset, val axisY: Offset)
 
     private val consumers = linkedMapOf<Any, Consumer>()
+    private val consumerOwners = ArrayList<Any>(4)
+    private val consumerValues = ArrayList<Consumer>(4)
     private var coordinates: LayoutCoordinates? = null
     private var sourceGeometry by mutableStateOf<SourceGeometry?>(null)
     private var samplingBounds: IntRect? = null
@@ -500,11 +502,25 @@ internal class GlassRecording(
     }
 
     private fun clearConsumerLayers() {
-        consumers.entries.toList().forEach { (owner, consumer) ->
-            clearConsumerLayer(consumer)
-            if (consumers[owner] === consumer && (consumer.sampleBounds != null || consumer.sampleFrame != 0L)) {
-                consumers[owner] = consumer.copy(sampleBounds = null, sampleFrame = 0L)
+        consumerOwners.clear()
+        consumerValues.clear()
+        for (entry in consumers.entries) {
+            consumerOwners.add(entry.key)
+            consumerValues.add(entry.value)
+        }
+        try {
+            for (i in 0 until consumerOwners.size) {
+                val owner = consumerOwners[i]
+                val consumer = consumerValues[i]
+                clearConsumerLayer(consumer)
+                if (consumers[owner] === consumer && (consumer.sampleBounds != null || consumer.sampleFrame != 0L)) {
+                    consumer.sampleBounds = null
+                    consumer.sampleFrame = 0L
+                }
             }
+        } finally {
+            consumerOwners.clear()
+            consumerValues.clear()
         }
     }
 
@@ -518,26 +534,40 @@ internal class GlassRecording(
         input: GraphicsLayer, captureBounds: IntRect, recordedScale: Float, frame: Long,
         density: Density, layoutDirection: LayoutDirection,
     ) {
-        consumers.entries.toList().forEach { (owner, consumer) ->
-            if (input.isReleased || consumer.coordinates?.isAttached != true || consumers[owner] !== consumer) return@forEach
-            val bounds = consumer.request ?: consumer.sampleBounds?.takeIf {
-                val source = coordinates
-                source?.isAttached == true && !isGlassConsumerWithinSource(source, consumer.coordinates)
-            } ?: return@forEach
-            val localBounds = glassRecordingLocalBounds(bounds, captureBounds) ?: return@forEach
-            if (consumer.sampleLayer?.isReleased != false) return@forEach
-            val sampleSize = IntSize((bounds.width * recordedScale).roundToInt().coerceAtLeast(1),
-                (bounds.height * recordedScale).roundToInt().coerceAtLeast(1))
-            consumer.sampleLayer.compositingStrategy = CompositingStrategy.Offscreen
-            consumer.sampleLayer.record(density, layoutDirection, size = sampleSize) {
-                withTransform({
-                    scale(recordedScale, recordedScale, Offset.Zero)
-                    translate(-localBounds.left.toFloat(), -localBounds.top.toFloat())
-                }) { drawLayer(input) }
+        consumerOwners.clear()
+        consumerValues.clear()
+        for (entry in consumers.entries) {
+            consumerOwners.add(entry.key)
+            consumerValues.add(entry.value)
+        }
+        try {
+            for (i in 0 until consumerOwners.size) {
+                val owner = consumerOwners[i]
+                val consumer = consumerValues[i]
+                if (input.isReleased || consumer.coordinates?.isAttached != true || consumers[owner] !== consumer) continue
+                val bounds = consumer.request ?: consumer.sampleBounds?.takeIf {
+                    val source = coordinates
+                    source?.isAttached == true && !isGlassConsumerWithinSource(source, consumer.coordinates)
+                } ?: continue
+                val localBounds = glassRecordingLocalBounds(bounds, captureBounds) ?: continue
+                if (consumer.sampleLayer?.isReleased != false) continue
+                val sampleSize = IntSize((bounds.width * recordedScale).roundToInt().coerceAtLeast(1),
+                    (bounds.height * recordedScale).roundToInt().coerceAtLeast(1))
+                consumer.sampleLayer.compositingStrategy = CompositingStrategy.Offscreen
+                consumer.sampleLayer.record(density, layoutDirection, size = sampleSize) {
+                    withTransform({
+                        scale(recordedScale, recordedScale, Offset.Zero)
+                        translate(-localBounds.left.toFloat(), -localBounds.top.toFloat())
+                    }) { drawLayer(input) }
+                }
+                if (consumers[owner] === consumer && !consumer.sampleLayer.isReleased) {
+                    consumer.sampleBounds = bounds
+                    consumer.sampleFrame = frame
+                }
             }
-            if (consumers[owner] === consumer && !consumer.sampleLayer.isReleased) {
-                consumers[owner] = consumer.copy(sampleBounds = bounds, sampleFrame = frame)
-            }
+        } finally {
+            consumerOwners.clear()
+            consumerValues.clear()
         }
     }
 

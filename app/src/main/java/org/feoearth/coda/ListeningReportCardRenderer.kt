@@ -28,7 +28,7 @@ internal fun renderReportCard(
 private class ReportCardRenderer(
     private val context: Context, private val canvas: Canvas, private val images: Map<String, Bitmap>,
 ) {
-    private val digits = context.resources.getFont(R.font.report_digits)
+    private val digits = androidx.core.content.res.ResourcesCompat.getFont(context, R.font.report_digits) ?: android.graphics.Typeface.DEFAULT
     private val regular = Typeface.DEFAULT
     private val medium = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     private val bold = Typeface.DEFAULT_BOLD

@@ -7,9 +7,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
-import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.BasicFileAttributes
 import java.security.MessageDigest
 import java.util.Locale
@@ -251,6 +249,7 @@ internal class OfflineStore internal constructor(
     private data class VerifiedFileContent(val signature: FileContentSignature, val sha256: String)
     private val verifiedFileContent = HashMap<String, VerifiedFileContent>()
     private var loaded = false
+    private var legacyMigrated = false
     @Volatile var hasDeviceCustomFiles = false
         private set
     private var devicePlatforms = emptySet<String>()
@@ -265,11 +264,17 @@ internal class OfflineStore internal constructor(
     fun ensureLoaded() {
         if (loaded) return
         rootDir.mkdirs()
+        val hadIndex = indexFile.isFile
         loadIndex()
-        migrateLegacy()
-        verifyFilesOnStartup()
+        var dirty = !hadIndex
+        if (!legacyMigrated) {
+            if (migrateLegacy()) dirty = true
+            legacyMigrated = true
+            dirty = true
+        }
+        if (verifyFilesOnStartup()) dirty = true
         cleanupStaleStaging()
-        persistIndex()
+        if (dirty) persistIndex() else refreshDeviceScopeCache()
         loaded = true
     }
 
@@ -394,6 +399,16 @@ internal class OfflineStore internal constructor(
 
     private fun fileContentSignature(file: File): FileContentSignature? {
         if (!file.isFile) return null
+        if (!StorageFiles.platformNio()) return runCatching {
+            val stat = android.system.Os.stat(file.path)
+            if (!android.system.OsConstants.S_ISREG(stat.st_mode)) return null
+            FileContentSignature(
+                canonicalPath = file.canonicalPath,
+                size = stat.st_size,
+                modifiedAtMillis = file.lastModified(),
+                fileKey = "${stat.st_dev}:${stat.st_ino}:${stat.st_ctime}",
+            )
+        }.getOrNull()
         val attributes = runCatching {
             Files.readAttributes(file.toPath(), BasicFileAttributes::class.java)
         }.getOrNull() ?: return null
@@ -413,23 +428,77 @@ internal class OfflineStore internal constructor(
         return resolveFile(entry).takeIf { it.isFile && it.length() > 0L }
     }
 
-    @Synchronized
     fun acquireLease(scope: String, trackId: String, markPlayed: Boolean = true): OfflinePlaybackLease? {
-        val entry = record(scope, trackId) ?: return null
-        val file = resolveFile(entry)
-        if (!file.isFile || file.length() <= 0L || !matchesStoredSha256(file, entry.meta.sha256)) {
-            markMissingLocked(scope, trackId, entry)
-            return null
+        repeat(2) {
+            val entry = record(scope, trackId) ?: return null
+            val file = resolveFile(entry)
+            val expected = entry.meta.sha256.trim().takeIf(String::isNotEmpty)
+            val before = if (expected != null) fileContentSignature(file) ?: run {
+                synchronized(this) {
+                    if (records[scope to trackId] == entry) markMissingLocked(scope, trackId, entry)
+                }
+                return null
+            } else null
+
+            val fastHit = if (expected == null) true else synchronized(this) {
+                if (records[scope to trackId] != entry) return@repeat
+                val cached = verifiedFileContent[before!!.canonicalPath]
+                cached?.signature == before && cached.sha256.equals(expected, ignoreCase = true)
+            }
+
+            if (!fastHit && expected != null) {
+                val actual = runCatching { computeSha256(file) }.getOrNull()
+                val after = fileContentSignature(file)
+                if (before != after) {
+                    synchronized(this) { verifiedFileContent.remove(before!!.canonicalPath) }
+                    return@repeat
+                }
+                if (actual == null || !actual.equals(expected, ignoreCase = true)) {
+                    synchronized(this) {
+                        verifiedFileContent.remove(before!!.canonicalPath)
+                        if (records[scope to trackId] == entry) markMissingLocked(scope, trackId, entry)
+                    }
+                    return null
+                }
+            }
+
+            val canonical = runCatching { before?.canonicalPath ?: file.canonicalPath }.getOrNull() ?: return null
+            synchronized(this) {
+                if (records[scope to trackId] != entry) return@repeat
+                if (!file.isFile || file.length() <= 0L) {
+                    markMissingLocked(scope, trackId, entry)
+                    return null
+                }
+                if (!fastHit && expected != null && before != null) {
+                    verifiedFileContent[before.canonicalPath] = VerifiedFileContent(before, expected.lowercase(Locale.ROOT))
+                }
+                val token = UUID.randomUUID().toString()
+                leases[token] = canonical
+                deferredDeletes.remove(canonical)
+                val finalRecord = if (markPlayed) {
+                    val now = System.currentTimeMillis()
+                    if (entry.lastPlayedAt == null || now - entry.lastPlayedAt >= LAST_PLAYED_PERSIST_DEBOUNCE_MS) {
+                        entry.copy(lastPlayedAt = now).also { updated ->
+                            records[scope to trackId] = updated
+                            persistIndex(notifyChanges = false)
+                        }
+                    } else entry
+                } else entry
+                return OfflinePlaybackLease(token, finalRecord, file)
+            }
         }
-        val token = UUID.randomUUID().toString()
-        val canonical = file.canonicalPath
-        leases[token] = canonical
-        deferredDeletes.remove(canonical)
-        if (markPlayed) {
-            records[scope to trackId] = entry.copy(lastPlayedAt = System.currentTimeMillis())
-            persistIndex()
-        }
-        return OfflinePlaybackLease(token, records.getValue(scope to trackId), file)
+        return null
+    }
+
+    @Synchronized
+    fun markPlayed(scope: String, trackId: String) {
+        ensureLoaded()
+        val key = scope to trackId
+        val entry = records[key] ?: return
+        val now = System.currentTimeMillis()
+        if (entry.lastPlayedAt != null && now - entry.lastPlayedAt < LAST_PLAYED_PERSIST_DEBOUNCE_MS) return
+        records[key] = entry.copy(lastPlayedAt = now)
+        runCatching { persistIndex(notifyChanges = false) }
     }
 
     @Synchronized
@@ -448,7 +517,6 @@ internal class OfflineStore internal constructor(
     @Synchronized
     internal fun activeLeaseCount(): Int = leases.size
 
-    @Synchronized
     fun commit(
         scope: String,
         track: Track,
@@ -456,87 +524,91 @@ internal class OfflineStore internal constructor(
         meta: OfflineAudioQualityMeta,
         collections: Set<String> = emptySet(),
     ): OfflineAudioRecord {
-        ensureLoaded()
         if (!stagingFile.isFile || stagingFile.length() <= 0L) throw IOException("待提交离线音频无效")
-        val actualBytes = stagingFile.length()
-        val sha256 = meta.sha256.ifBlank { computeSha256(stagingFile) }
-        val ext = audioExtensionForMime(meta.mime)
-        val provider = offlineAudioIdentityProvider(scope, track, meta)
-        val identity = OfflineAudioIdentity(
-            scope = scope,
-            trackId = track.id,
-            provider = provider,
-            qualityWire = meta.quality.wire,
-            format = ext,
-            contentHash = meta.md5?.takeIf(String::isNotBlank) ?: sha256.take(32),
-        )
-        val assetId = identity.assetId
-        val trackDir = trackDirectory(scope, track.id)
-        if (!trackDir.isDirectory && !trackDir.mkdirs()) throw IOException("无法创建离线存储目录")
+        val precomputedSha256 = meta.sha256.ifBlank { computeSha256(stagingFile) }
+        return synchronized(this) {
+            ensureLoaded()
+            if (!stagingFile.isFile || stagingFile.length() <= 0L) throw IOException("待提交离线音频无效")
+            val actualBytes = stagingFile.length()
+            val sha256 = if (meta.sha256.isNotBlank()) meta.sha256 else precomputedSha256
+            val ext = audioExtensionForMime(meta.mime)
+            val provider = offlineAudioIdentityProvider(scope, track, meta)
+            val identity = OfflineAudioIdentity(
+                scope = scope,
+                trackId = track.id,
+                provider = provider,
+                qualityWire = meta.quality.wire,
+                format = ext,
+                contentHash = meta.md5?.takeIf(String::isNotBlank) ?: sha256.take(32),
+            )
+            val assetId = identity.assetId
+            val trackDir = trackDirectory(scope, track.id)
+            if (!trackDir.isDirectory && !trackDir.mkdirs()) throw IOException("无法创建离线存储目录")
 
-        val key = scope to track.id
-        val existing = records[key]
-        val existingFile = existing?.let(::resolveFile)
-        val baseTarget = File(trackDir, "audio-${assetId.take(12)}.$ext")
-        // Never overwrite a file that is actively leased or currently referenced by existing record
-        val targetFile = if (
-            baseTarget.exists() &&
-            (hasActiveLease(baseTarget) || (existingFile != null && baseTarget.canonicalPath == existingFile.canonicalPath))
-        ) {
-            File(trackDir, "audio-${assetId.take(12)}-${UUID.randomUUID().toString().take(6)}.$ext")
-        } else {
-            baseTarget
-        }
-
-        val now = System.currentTimeMillis()
-        val cleanedCollections = collections.filter(String::isNotBlank).toSet()
-        val mergedCollections = when {
-            existing != null -> (existing.collections + cleanedCollections).ifEmpty { setOf(MANUAL_OWNER) }
-            cleanedCollections.isNotEmpty() -> cleanedCollections
-            else -> setOf(MANUAL_OWNER)
-        }
-        val finalMeta = meta.copy(bytes = actualBytes, sha256 = sha256)
-
-        moveAtomically(stagingFile, targetFile)
-        runCatching { verifiedFileContent.remove(targetFile.canonicalPath) }
-        val relative = relativePathOf(targetFile)
-        val updated = OfflineAudioRecord(
-            assetId = assetId,
-            scope = scope,
-            track = track,
-            relativePath = relative,
-            meta = finalMeta,
-            state = OfflineAudioState.Complete,
-            collections = mergedCollections,
-            downloadedAt = now,
-            lastPlayedAt = existing?.lastPlayedAt,
-            verifiedAt = now,
-        )
-        try {
-            records[key] = updated
-            // Keep legacy metadata.json synchronized for resilience and backward compatibility
-            writeLegacyMetadata(trackDir, track)
-            persistIndex()
-        } catch (error: Throwable) {
-            // Transactional rollback: restore previous index entry and remove newly moved file
-            if (existing != null) {
-                records[key] = existing
-                runCatching { writeLegacyMetadata(trackDir, existing.track) }
+            val key = scope to track.id
+            val existing = records[key]
+            val existingFile = existing?.let(::resolveFile)
+            val baseTarget = File(trackDir, "audio-${assetId.take(12)}.$ext")
+            // Never overwrite a file that is actively leased or currently referenced by existing record
+            val targetFile = if (
+                baseTarget.exists() &&
+                (hasActiveLease(baseTarget) || (existingFile != null && baseTarget.canonicalPath == existingFile.canonicalPath))
+            ) {
+                File(trackDir, "audio-${assetId.take(12)}-${UUID.randomUUID().toString().take(6)}.$ext")
             } else {
-                records.remove(key)
+                baseTarget
             }
-            if (existingFile == null || targetFile.canonicalPath != existingFile.canonicalPath) {
-                targetFile.delete()
-                pruneEmptyParent(trackDir)
-            }
-            throw error
-        }
 
-        // Safely unlink old audio file if replaced; defer deletion if actively leased by playback
-        if (existingFile != null && existingFile.canonicalPath != targetFile.canonicalPath) {
-            deleteOrDefer(existingFile)
+            val now = System.currentTimeMillis()
+            val cleanedCollections = collections.filter(String::isNotBlank).toSet()
+            val mergedCollections = when {
+                existing != null -> (existing.collections + cleanedCollections).ifEmpty { setOf(MANUAL_OWNER) }
+                cleanedCollections.isNotEmpty() -> cleanedCollections
+                else -> setOf(MANUAL_OWNER)
+            }
+            val finalMeta = meta.copy(bytes = actualBytes, sha256 = sha256)
+
+            moveAtomically(stagingFile, targetFile)
+            runCatching { verifiedFileContent.remove(targetFile.canonicalPath) }
+            val relative = relativePathOf(targetFile)
+            val updated = OfflineAudioRecord(
+                assetId = assetId,
+                scope = scope,
+                track = track,
+                relativePath = relative,
+                meta = finalMeta,
+                state = OfflineAudioState.Complete,
+                collections = mergedCollections,
+                downloadedAt = now,
+                lastPlayedAt = existing?.lastPlayedAt,
+                verifiedAt = now,
+            )
+            try {
+                records[key] = updated
+                // Keep legacy metadata.json synchronized for resilience and backward compatibility
+                writeLegacyMetadata(trackDir, track)
+                persistIndex()
+            } catch (error: Throwable) {
+                // Transactional rollback: restore previous index entry and remove newly moved file
+                if (existing != null) {
+                    records[key] = existing
+                    runCatching { writeLegacyMetadata(trackDir, existing.track) }
+                } else {
+                    records.remove(key)
+                }
+                if (existingFile == null || targetFile.canonicalPath != existingFile.canonicalPath) {
+                    targetFile.delete()
+                    pruneEmptyParent(trackDir)
+                }
+                throw error
+            }
+
+            // Safely unlink old audio file if replaced; defer deletion if actively leased by playback
+            if (existingFile != null && existingFile.canonicalPath != targetFile.canonicalPath) {
+                deleteOrDefer(existingFile)
+            }
+            updated
         }
-        return updated
     }
 
     @Synchronized
@@ -678,10 +750,11 @@ internal class OfflineStore internal constructor(
             for (trackDir in trackDirs) {
                 val trackDirCanonical = runCatching { trackDir.canonicalPath }.getOrNull()
                 val hasActiveTask = trackDirCanonical != null && trackDirCanonical in activeTaskDirs
-                val hasRecord = trackDir.listFiles().orEmpty().any { child ->
+                val children = trackDir.listFiles().orEmpty()
+                val hasRecord = children.any { child ->
                     runCatching { child.canonicalPath in referencedPaths }.getOrDefault(false)
                 }
-                trackDir.listFiles().orEmpty().forEach { child ->
+                children.forEach { child ->
                     if (!child.isFile) return@forEach
                     val canonical = runCatching { child.canonicalPath }.getOrNull() ?: return@forEach
                     if (canonical in referencedPaths || hasActiveLease(child)) return@forEach
@@ -749,8 +822,10 @@ internal class OfflineStore internal constructor(
 
     private fun loadIndex() {
         records.clear()
+        legacyMigrated = false
         if (!indexFile.isFile) return
         val json = runCatching { JSONObject(indexFile.readText(Charsets.UTF_8)) }.getOrNull() ?: return
+        legacyMigrated = json.optBoolean("legacyMigrated", false)
         val items = json.optJSONArray("records") ?: return
         for (i in 0 until items.length()) {
             val record = items.optJSONObject(i)?.let(OfflineAudioRecord::fromJson) ?: continue
@@ -762,7 +837,8 @@ internal class OfflineStore internal constructor(
      * Lossless migration from legacy layout:
      * `filesDir/offline/<scope>/<trackId>/audio` + `metadata.json`
      */
-    private fun migrateLegacy() {
+    private fun migrateLegacy(): Boolean {
+        var migrated = false
         val scopeDirs = rootDir.listFiles()?.filter { it.isDirectory && it.name != "staging" }.orEmpty()
         for (scopeDir in scopeDirs) {
             val scope = scopeDir.name
@@ -822,11 +898,14 @@ internal class OfflineStore internal constructor(
                     collections = setOf(MANUAL_OWNER),
                     downloadedAt = legacyAudio.lastModified().takeIf { it > 0L } ?: System.currentTimeMillis(),
                 )
+                migrated = true
             }
         }
+        return migrated
     }
 
-    private fun verifyFilesOnStartup() {
+    private fun verifyFilesOnStartup(): Boolean {
+        var changed = false
         for ((key, record) in records.entries.toList()) {
             val file = resolveFile(record)
             val ok = file.isFile && file.length() > 0L &&
@@ -834,8 +913,10 @@ internal class OfflineStore internal constructor(
             val nextState = if (ok) OfflineAudioState.Complete else OfflineAudioState.Missing
             if (record.state != nextState) {
                 records[key] = record.copy(state = nextState)
+                changed = true
             }
         }
+        return changed
     }
 
     private fun cleanupStaleStaging() {
@@ -845,20 +926,25 @@ internal class OfflineStore internal constructor(
             .forEach(File::delete)
     }
 
-    private fun persistIndex() {
+    private fun refreshDeviceScopeCache() {
+        val deviceScopes = records.values.asSequence().filter { it.deviceOwned }.map { it.scope }.toMutableSet()
+        hasDeviceCustomFiles = deviceScopes.remove(OfflineScope.CUSTOM_SOURCE)
+        devicePlatforms = deviceScopes
+    }
+
+    private fun persistIndex(notifyChanges: Boolean = true) {
         onBeforePersistIndex?.invoke()
         rootDir.mkdirs()
         val payload = JSONObject()
             .put("version", 2)
+            .put("legacyMigrated", legacyMigrated)
             .put("records", JSONArray(records.values.map(OfflineAudioRecord::toJson)))
         val temp = File.createTempFile("index-", ".tmp", rootDir)
         try {
             temp.writeText(payload.toString(), Charsets.UTF_8)
             moveAtomically(temp, indexFile)
-            val deviceScopes = records.values.asSequence().filter { it.deviceOwned }.map { it.scope }.toMutableSet()
-            hasDeviceCustomFiles = deviceScopes.remove(OfflineScope.CUSTOM_SOURCE)
-            devicePlatforms = deviceScopes
-            if (loaded) indexChanges.tryEmit(Unit)
+            refreshDeviceScopeCache()
+            if (loaded && notifyChanges) indexChanges.tryEmit(Unit)
         } finally {
             temp.delete()
         }
@@ -877,6 +963,7 @@ internal class OfflineStore internal constructor(
 
     companion object {
         const val MANUAL_OWNER = "manual"
+        private const val LAST_PLAYED_PERSIST_DEBOUNCE_MS = 60_000L
         val indexChanges = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
         private var instance: OfflineStore? = null
 
@@ -900,11 +987,7 @@ internal class OfflineStore internal constructor(
 
         internal fun moveAtomically(source: File, target: File) {
             target.parentFile?.mkdirs()
-            try {
-                Files.move(source.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-            } catch (_: AtomicMoveNotSupportedException) {
-                Files.move(source.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
-            }
+            StorageFiles.move(source, target, allowNonAtomic = true)
         }
 
         private val sanitizeSegmentRegex = Regex("[^a-zA-Z0-9._:-]")

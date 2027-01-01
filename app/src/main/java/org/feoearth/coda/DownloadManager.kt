@@ -627,7 +627,7 @@ internal class DownloadManager private constructor(
             scope.launch {
                 tasks.collect { dispatch.watch(it) }
             }
-            scope.launch { CacheCoordinator.enforceGlobalLimits(context) }
+            scope.launch { CacheCoordinator.enforceGlobalLimits(context, reconcileOffline = false) }
             recoverMissingOfflineMetadata()
             work.getWorkInfosByTagFlow(AudioDownloadWorker.TAG).collect { infos ->
                 reconcileWorkInfos(infos)
@@ -1452,7 +1452,7 @@ internal class DownloadManager private constructor(
             try {
                 initialized.await()
                 val activeRecords = store.records(activeScopesFlow.value)
-                val missing = metadataStore.missingMetadataTracks(activeRecords).take(METADATA_RECOVERY_BATCH_LIMIT)
+                val missing = metadataStore.missingMetadataTracks(activeRecords, limit = METADATA_RECOVERY_BATCH_LIMIT)
                 for (record in missing) {
                     if (!readNetworkState(context).connected) break
                     cacheOfflineMetadata(record)
@@ -1586,7 +1586,7 @@ internal class DownloadManager private constructor(
     private fun registerNetworkMonitor() {
         runCatching {
             val cm = context.getSystemService(ConnectivityManager::class.java)
-            cm?.registerDefaultNetworkCallback(networkCallback)
+            cm?.observeNetworkChanges(networkCallback)
         }
     }
 
@@ -1637,7 +1637,7 @@ internal class DownloadManager private constructor(
                 store = OfflineStore.obtain(app),
                 metadataStore = OfflineMetadataStore.obtain(app),
                 catalogStore = DownloadCatalogStore(File(app.filesDir, "offline")),
-                lyricCache = LyricCache(File(app.filesDir, "lyrics")),
+                lyricCache = LyricCache.obtain(app),
             ).also { instance = it }
         }
 
@@ -1662,7 +1662,7 @@ internal class DownloadManager private constructor(
             val connected = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
                 caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
             val metered = cm.isActiveNetworkMetered || !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
-            val constrained = metered && cm.restrictBackgroundStatus == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
+            val constrained = metered && Build.VERSION.SDK_INT >= 24 && cm.restrictBackgroundStatus == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
             DownloadNetworkState(connected = connected, metered = metered, constrained = constrained, known = true)
         }.getOrDefault(DownloadNetworkState.Unknown)
     }

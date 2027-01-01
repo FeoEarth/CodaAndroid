@@ -58,8 +58,9 @@ internal fun ManualLyricsDialog(model: CodaModel, track: Track, close: () -> Uni
     var searching by remember { mutableStateOf(true) }
     val providers = rememberCodaMenuState()
     val focus = LocalFocusManager.current
+    val tv = LocalTvEnvironment.current.active
     val search = {
-        focus.clearFocus()
+        if (!tv) focus.clearFocus()
         if (query.isNotBlank()) submitted = query.trim() to (submitted.second + 1)
     }
     val searchable = remember(installed) {

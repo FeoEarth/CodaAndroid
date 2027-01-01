@@ -21,7 +21,7 @@ import androidx.compose.ui.window.DialogProperties
 @Composable
 internal fun SettingsSheet(
     background: Color, atRoot: Boolean, dismiss: () -> Unit, title: String = "设置",
-    done: () -> Unit = dismiss, content: @Composable (close: () -> Unit) -> Unit,
+    done: () -> Unit = dismiss, wideTv: Boolean = false, content: @Composable (close: () -> Unit) -> Unit,
 ) {
     val reducedMotion = LocalReducedMotion.current
     val motion = rememberPanelMotion(done)
@@ -30,7 +30,7 @@ internal fun SettingsSheet(
     )) {
         BoxWithConstraints(Modifier.fillMaxSize().avoidSeparatingHinge()
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))) {
-            val height = maxHeight * .97f
+            val height = if (wideTv) maxHeight else maxHeight * .97f
             val density = LocalDensity.current
             val heightPx = with(density) { height.toPx() }
             val headerPx = with(density) { 56.dp.toPx() }
@@ -42,9 +42,9 @@ internal fun SettingsSheet(
                 animationSpec = if (dragging || reducedMotion) snap() else tween(205),
                 label = "Settings sheet drag",
             )
-            Box(Modifier.align(Alignment.BottomCenter).widthIn(max = 600.dp).fillMaxWidth().height(height)
+            Box(Modifier.align(Alignment.BottomCenter).widthIn(max = if (wideTv) maxWidth else 600.dp).fillMaxWidth().height(height)
                 .playerVerticalDrag(
-                    enabled = atRoot && !motion.closing, direction = 1, acceptDown = { it.y <= headerPx },
+                    enabled = !wideTv && atRoot && !motion.closing, direction = 1, acceptDown = { it.y <= headerPx },
                     onDrag = { dragging = true; drag = it.coerceIn(0f, heightPx) },
                     onEnd = { distance, velocity ->
                         dragging = false
@@ -66,7 +66,9 @@ internal fun SettingsSheet(
                     CodaMenuHost(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.codaSystemArea.only(WindowInsetsSides.Bottom)),
                         captureContents = false, isolateScene = true) {
                         CompositionLocalProvider(LocalCodaToasts provides messages, LocalSettingsCardColor provides cardColor) {
-                            GlassPage(Modifier.fillMaxSize().glassSource(), background) { content(motion.close) }
+                            TvWindowFocus {
+                                GlassPage(Modifier.fillMaxSize().glassSource(), background) { content(motion.close) }
+                            }
                             GlassToastHost(messages, Modifier.align(Alignment.TopCenter).padding(top = 8.dp))
                         }
                     }

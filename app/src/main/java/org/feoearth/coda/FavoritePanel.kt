@@ -125,15 +125,16 @@ private fun FavoritePicker(model: CodaModel, track: Track, player: Boolean, clos
             }
         }) { modifier ->
             val focus = LocalFocusManager.current
+            val tv = LocalTvEnvironment.current.active
             val scope = rememberCoroutineScope()
             val list = rememberLazyListState()
             var query by rememberSaveable(track.id) { mutableStateOf("") }
             val filter = query.trim()
             LaunchedEffect(draft) { if (draft != null) list.scrollToItem(0) }
             Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SearchField(query, { query = it }, "搜索歌单", { focus.clearFocus() },
+                SearchField(query, { query = it }, "搜索歌单", { if (!tv) focus.clearFocus() },
                     Modifier.clip(CircleShape), height = 42.dp, capsule = true)
-                LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), state = list) {
+                LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).tvListNavigation(list), state = list) {
                     if (draft != null) item("create") {
                         val local = draft.provider == null
                         val ready = local || target != null && draft.provider == selected &&
@@ -161,7 +162,7 @@ private fun FavoritePicker(model: CodaModel, track: Track, player: Boolean, clos
                             } else 0
                             FavoriteGroup(provider, open, own == provider, matches[provider], preview,
                                 enabled = !working && !library.busy) {
-                                focus.clearFocus()
+                                if (!tv) focus.clearFocus()
                                 attempt = 0
                                 editing = null
                                 expanded = if (open) null else provider
@@ -220,7 +221,7 @@ private fun FavoriteGroup(
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics {
         heading()
         stateDescription = if (open) "已展开" else "已收起"
-    }.clickable(enabled, role = Role.Button, onClick = toggle).padding(vertical = 8.dp),
+    }.tvControlOutline().clickable(enabled, role = Role.Button, onClick = toggle).padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Icon(PlatformMarks[provider], null, Modifier.size(20.dp))
         Column(Modifier.weight(1f)) {

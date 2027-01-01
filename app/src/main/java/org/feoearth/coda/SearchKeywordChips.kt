@@ -41,6 +41,7 @@ internal fun SearchKeywordChips(
     val scroll = rememberLazyListState()
     val reduced = LocalReducedMotion.current
     val focus = LocalFocusManager.current
+    val tv = LocalTvEnvironment.current.active
     val height = with(LocalDensity.current) { maxOf(48.dp, 22.sp.toDp() + 14.dp) }
     val maxTextWidth = (width - inset * 2 - 46.dp).coerceIn(52.dp, 320.dp)
     val visible = suggestions.words.isNotEmpty()
@@ -67,8 +68,8 @@ internal fun SearchKeywordChips(
                         else -> "搜索"
                     }
                     Box(animation.fillParentMaxHeight().clip(RoundedCornerShape(8.dp))
-                        .clickable(enabled = enabled, role = Role.Button, onClickLabel = action) {
-                            focus.clearFocus()
+                        .tvControlOutline().clickable(enabled = enabled, role = Role.Button, onClickLabel = action) {
+                            if (!tv) focus.clearFocus()
                             when {
                                 word.collection != null -> open(word.collection)
                                 word.track != null -> play(word.track)

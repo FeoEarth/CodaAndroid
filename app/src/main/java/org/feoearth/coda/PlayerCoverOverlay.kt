@@ -12,6 +12,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
@@ -68,6 +69,7 @@ internal class PlayerCoverAnchors {
     var swipe by mutableStateOf<ArtworkSwipeMotion?>(null)
     var panel by mutableStateOf(false)
     var motionOpacity by mutableStateOf<androidx.compose.runtime.State<Float>?>(null)
+    var largeScale by mutableStateOf<androidx.compose.runtime.State<Float>?>(null)
     var dockViewport: LayoutCoordinates? = null
     var fullViewport: LayoutCoordinates? = null
     // Each slot retains its last fixed layout even when its AnimatedContent leaves.
@@ -85,7 +87,18 @@ internal class PlayerCoverAnchors {
 
     fun pose(dockOrigin: Offset?, open: Float, panelProgress: Float): CoverPose? {
         val mini = dockOrigin?.let { origin -> anchors[CoverSlot.Mini]?.let { it.copy(bounds = it.bounds.translate(origin)) } }
-        return playerCoverPose(mini, anchors[CoverSlot.Large], anchors[CoverSlot.Panel], open, panelProgress)
+        val large = anchors[CoverSlot.Large]?.let { base ->
+            val scale = (largeScale?.value ?: 1f).coerceIn(0.1f, 2f)
+            if (scale == 1f) base
+            else {
+                val halfW = base.bounds.width * scale / 2f
+                val halfH = base.bounds.height * scale / 2f
+                val cx = base.bounds.center.x
+                val cy = base.bounds.center.y
+                base.copy(bounds = Rect(cx - halfW, cy - halfH, cx + halfW, cy + halfH))
+            }
+        }
+        return playerCoverPose(mini, large, anchors[CoverSlot.Panel], open, panelProgress)
     }
 }
 
@@ -118,6 +131,12 @@ internal fun BoxScope.PlayerCoverOverlay(
     val layer = if (dockOrigin == null) Modifier else with(PlayerDrawLayer.Artwork) { Modifier.playerLayer() }
     val panel by animateFloatAsState(if (anchors.panel) 1f else 0f,
         if (reduced) snap() else tween(300), label = "Artwork panel position")
+    val shapeCache = remember {
+        object {
+            var cornerPx = Float.NaN
+            var shape: ContinuousArtworkShape? = null
+        }
+    }
     // One retained image layer spans the fixed dock and full viewports.
     Box(Modifier.matchParentSize().then(layer), contentAlignment = AbsoluteAlignment.TopLeft) {
         Artwork(track, Modifier.size(256.dp).then(modifier).graphicsLayer {
@@ -135,7 +154,13 @@ internal fun BoxScope.PlayerCoverOverlay(
                 transformOrigin = TransformOrigin(0f, 0f)
                 scaleX = pose.bounds.width * scale / size.width
                 scaleY = pose.bounds.height * scale / size.height
-                shape = ContinuousArtworkShape((pose.radius / scaleX).toDp())
+                val cornerPx = pose.radius / scaleX
+                val cached = shapeCache.shape
+                shape = if (cached != null && kotlin.math.abs(shapeCache.cornerPx - cornerPx) < 0.25f) cached
+                else ContinuousArtworkShape(cornerPx.toDp()).also {
+                    shapeCache.cornerPx = cornerPx
+                    shapeCache.shape = it
+                }
                 shadowElevation = pose.shadow / scaleX
                 clip = true
             }

@@ -14,6 +14,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
@@ -48,6 +49,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
@@ -81,13 +83,16 @@ private class CachedRowBlur {
 /** On O, give StaticLayout a styled run so line breaking and glyph bounds use the same
  * font metrics. The span changes no characters or UTF-16 indices in the timed text. */
 internal fun TextMeasurer.measureLyric(
-    text: String, size: Int, alignment: TextAlign, constraints: Constraints,
+    text: String, size: Int, alignment: TextAlign, constraints: Constraints, balance: Boolean = false,
 ): TextLayoutResult {
+    // Let StaticLayout balance TV line lengths without inserting characters into the timed text.
+    val base = TextStyle(fontSize = size.sp, textAlign = alignment)
+    val style = if (balance) base.copy(lineBreak = LineBreak.Heading) else base
     if (Build.VERSION.SDK_INT < 28) {
         return measure(AnnotatedString(text, SpanStyle(fontWeight = FontWeight.Bold)),
-            style = TextStyle(fontSize = size.sp, textAlign = alignment), constraints = constraints)
+            style = style, constraints = constraints)
     }
-    return measure(text, style = TextStyle(fontSize = size.sp, fontWeight = FontWeight.Bold, textAlign = alignment),
+    return measure(text, style = style.copy(fontWeight = FontWeight.Bold),
         constraints = constraints)
 }
 
@@ -101,9 +106,11 @@ internal fun PlayerLyricRow(
 ) {
     val density = LocalDensity.current
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val tvPureLyrics = LocalTvPureLyricsStyle.current.active
     val alignment = when {
         line.agent?.group == true -> TextAlign.Center
         line.agent?.flipped == true -> TextAlign.End
+        tvPureLyrics -> TextAlign.Center
         else -> TextAlign.Start
     }
     val romanization = line.romanization?.takeIf { showRomanization }
@@ -112,26 +119,31 @@ internal fun PlayerLyricRow(
     val spokenText = remember(mainText, translation, romanization, singer) {
         AnnotatedString(listOfNotNull(singer, romanization, mainText, translation).joinToString("\n"))
     }
+    val readingSize = if (tvPureLyrics) (fontSize * 0.34f).roundToInt().coerceIn(19, 32) else 16
+    val singerSize = if (tvPureLyrics) (fontSize * 0.27f).roundToInt().coerceIn(16, 26) else 14
+    val translationSize = if (tvPureLyrics) (fontSize * 0.44f).roundToInt().coerceIn(24, 42) else 20
     // An annotation arriving later may change the row height, never the shaping or clocks of the lyric.
     val constraints = if (alignment == TextAlign.Start && !rtl) Constraints(maxWidth = width.coerceAtLeast(1))
         else Constraints.fixedWidth(width.coerceAtLeast(1))
-    val main = remember(measurer, mainText, constraints, fontSize, density, alignment, rtl) {
-        measurer.measureLyric(mainText, fontSize, alignment, constraints)
+    val tv = LocalTvEnvironment.current.active
+    val main = remember(measurer, mainText, constraints, fontSize, density, alignment, rtl, tv) {
+        measurer.measureLyric(mainText, fontSize, alignment, constraints, balance = tv)
     }
-    val reading = remember(measurer, romanization, constraints, density, alignment, rtl) {
-        romanization?.let { measurer.measureLyric(it, 16, alignment, constraints) }
+    val reading = remember(measurer, romanization, constraints, readingSize, density, alignment, rtl) {
+        romanization?.let { measurer.measureLyric(it, readingSize, alignment, constraints) }
     }
-    val ink = remember(measurer, main, reading, translation, width, density, singer, alignment, rtl) {
+    val ink = remember(measurer, main, reading, translation, width, density, singer, alignment, rtl, tvPureLyrics, fontSize) {
         LyricRowInk(
-            singer = singer?.let { measurer.measureLyric(it, 14, alignment, constraints) },
+            singer = singer?.let { measurer.measureLyric(it, singerSize, alignment, constraints) },
             main = main,
             reading = reading,
-            translation = translation?.let { measurer.measureLyric(it, 20, alignment, constraints) },
+            translation = translation?.let { measurer.measureLyric(it, translationSize, alignment, constraints) },
             width = width,
-            readingGap = with(density) { 5.dp.roundToPx() },
-            translationGap = with(density) { 7.dp.roundToPx() },
-            translationBottom = with(density) { 4.dp.roundToPx() },
-            shadowRadius = with(density) { 12.dp.toPx() },
+            readingGap = with(density) { (if (tvPureLyrics) (fontSize * 0.14f).roundToInt().coerceIn(6, 14) else 5).dp.roundToPx() },
+            translationGap = with(density) { (if (tvPureLyrics) (fontSize * 0.18f).roundToInt().coerceIn(8, 18) else 7).dp.roundToPx() },
+            translationBottom = with(density) { (if (tvPureLyrics) (fontSize * 0.10f).roundToInt().coerceIn(4, 10) else 4).dp.roundToPx() },
+            shadowRadius = with(density) { (if (tvPureLyrics) (fontSize * 0.30f).coerceIn(16f, 28f) else 12f).dp.toPx() },
+            glowAlpha = if (tvPureLyrics) 0.26f else 0.14f,
         )
     }
     val timed = timings.isNotEmpty()
@@ -140,28 +152,31 @@ internal fun PlayerLyricRow(
         anchors[index] = anchor
         onDispose { if (anchors[index] === anchor) anchors.remove(index) }
     }
-    val bleed = with(density) { (fontSize.sp.toPx() * .35f).roundToInt() }
+    val bleed = with(density) { (fontSize.sp.toPx() * if (tvPureLyrics) .42f else .35f).roundToInt() }
     // Retain the final sample while the line leaves the active set. Drawing the
     // plain paragraph immediately would drop its lift and full brightness in one frame.
     val strength = animateFloatAsState(if (active) 1f else 0f,
         if (active || reduceMotion) LyricSnapSpec else LyricSeekOutTweenSpec, label = "Lyric release")
     // A progressive upgrade of the same active line starts at the opacity
     // already on screen. Do not flash the entire unplayed tail on a new row.
-    val baseInk = animateFloatAsState(if (timed) RestingLyricAlpha else 1f,
+    val timedBaseAlpha = if (tvPureLyrics && active) .42f else RestingLyricAlpha
+    val baseInk = animateFloatAsState(if (timed) timedBaseAlpha else 1f,
         if (reduceMotion || !active) LyricSnapSpec else LyricSeekOutTweenSpec, label = "Lyric timing upgrade")
     val karaoke = remember(main, line.time, line.syllables, density, fontSize, timed) {
         lazy(LazyThreadSafetyMode.NONE) {
             if (timed) KaraokeRenderer.create(main, timings, with(density) { fontSize.sp.toPx() }) else null
         }
     }
-    val readingRenderer = remember(reading, line.time, line.romanizationSyllables, density, readings.isNotEmpty()) {
+    val readingRenderer = remember(reading, line.time, line.romanizationSyllables, density, readingSize, readings.isNotEmpty()) {
         lazy(LazyThreadSafetyMode.NONE) {
             if (readings.isNotEmpty() && reading != null)
-                KaraokeRenderer.create(reading, readings, with(density) { 16.sp.toPx() })
+                KaraokeRenderer.create(reading, readings, with(density) { readingSize.sp.toPx() })
             else null
         }
     }
-    val appearance = LyricRowAppearance.resolve(distance, active, browsing, seekTarget, highContrast)
+    val interactions = remember { MutableInteractionSource() }
+    val tvFocus = tv && interactions.collectIsFocusedAsState().value
+    val appearance = LyricRowAppearance.resolve(distance, active, browsing, seekTarget || tvFocus, highContrast, tvPureLyrics = tvPureLyrics)
     val rowOpacity = animateFloatAsState(appearance.alpha, when {
         reduceMotion -> LyricSnapSpec
         browsing -> LyricBrowsingTweenSpec
@@ -172,11 +187,10 @@ internal fun PlayerLyricRow(
     val animatedBlur = animateFloatAsState(targetBlur, if (reduceMotion || suppressBlur) LyricSnapSpec else
         LyricBlurTweenSpec, label = "Lyric blur")
 
-    val interactions = remember { MutableInteractionSource() }
     val pressed by interactions.collectIsPressedAsState()
     val pressScale = animateFloatAsState(if (pressed && !reduceMotion) .96f else 1f,
         if (reduceMotion) LyricSnapSpec else if (pressed) LyricPressInTweenSpec else LyricPressOutTweenSpec, label = "Lyric press")
-    val pressFill = animateFloatAsState(if (pressed || seekTarget) .12f else 0f,
+    val pressFill = animateFloatAsState(if (pressed || seekTarget || tvFocus) .12f else 0f,
         if (reduceMotion) LyricSnapSpec else if (pressed) LyricPressInTweenSpec else LyricSeekOutTweenSpec, label = "Lyric seek feedback")
     val cachedBlur = remember { CachedRowBlur() }
 
@@ -195,9 +209,9 @@ internal fun PlayerLyricRow(
             .drawBehind {
                 val fill = pressFill.value
                 if (fill > 0f) {
-                    val pad = 8.dp.toPx()
+                    val pad = (if (tvPureLyrics) 14.dp else 8.dp).toPx()
                     drawRoundRect(Color.White.copy(alpha = fill), topLeft = Offset(0f, -pad),
-                        size = Size(size.width, size.height + pad * 2), cornerRadius = CornerRadius(16.dp.toPx()))
+                        size = Size(size.width, size.height + pad * 2), cornerRadius = CornerRadius(20.dp.toPx()))
                 }
             }
             // Supply vertical space to the alpha/blur layer without changing
@@ -249,12 +263,13 @@ private class LyricRowInk(
     translationGap: Int,
     translationBottom: Int,
     shadowRadius: Float,
+    glowAlpha: Float = .14f,
 ) {
     private val readingTop = singer?.let { it.size.height + readingGap } ?: 0
     val mainTop = readingTop + (reading?.let { it.size.height + readingGap } ?: 0)
     private val translationTop = mainTop + main.size.height + translationGap
     val height = translation?.let { translationTop + it.size.height + translationBottom } ?: mainTop + main.size.height
-    private val shadow = Shadow(Color.White.copy(alpha = .14f), blurRadius = shadowRadius)
+    private val shadow = Shadow(Color.White.copy(alpha = glowAlpha), blurRadius = shadowRadius)
     private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { color = android.graphics.Color.WHITE }
     private var restingMask: Bitmap? = null
     private var blurredMask: LyricBlurMask? = null

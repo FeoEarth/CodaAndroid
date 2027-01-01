@@ -176,28 +176,42 @@ internal fun NetworkDiagnostics() {
             }
         }
     }
+    val caps = rememberTvSettingsCapabilities()
+    val notify = rememberCodaToast()
     val info by produceState<NetworkDescription?>(null, link) {
         value = withContext(Dispatchers.IO) { AndroidSourceNetworks.describe(context) }
     }
     SettingsSection(context.getString(R.string.diag_link_connection), footer = context.getString(R.string.diag_link_passive)) {
-        SettingsLine(context.getString(R.string.diag_link_network), info?.name ?: context.getString(R.string.diag_link_offline))
-        SettingsDivider()
-        SettingsLine(context.getString(R.string.diag_link_proxy_mode), if (options.direct) context.getString(R.string.diag_link_direct) else info?.proxy ?: context.getString(R.string.diag_link_none))
-        SettingsDivider()
-        SettingsLine("DNS", if (options.systemDns) context.getString(R.string.diag_link_system) else context.getString(R.string.diag_link_auto), subtitle = info?.dns)
-        SettingsDivider()
-        SettingsLine("VPN", stringResource(when (link.link?.vpn) {
-            true -> R.string.diag_link_connected
-            false -> R.string.diag_link_inactive
-            null -> R.string.diag_link_unknown
-        }), subtitle = if (link.link?.vpn == true) stringResource(R.string.network_vpn_note) else null)
-        SettingsDivider()
-        SettingsLine(context.getString(R.string.diag_link_synthetic), if (options.fakeIp) context.getString(R.string.diag_link_auto) else context.getString(R.string.diag_link_off))
+        androidx.compose.foundation.layout.Column(Modifier.tvReadableBlock()) {
+            SettingsLine(context.getString(R.string.diag_link_network), info?.name ?: context.getString(R.string.diag_link_offline))
+            SettingsDivider()
+            SettingsLine(context.getString(R.string.diag_link_proxy_mode), if (options.direct) context.getString(R.string.diag_link_direct) else info?.proxy ?: context.getString(R.string.diag_link_none))
+            SettingsDivider()
+            SettingsLine("DNS", if (options.systemDns) context.getString(R.string.diag_link_system) else context.getString(R.string.diag_link_auto), subtitle = info?.dns)
+            SettingsDivider()
+            SettingsLine("VPN", stringResource(when (link.link?.vpn) {
+                true -> R.string.diag_link_connected
+                false -> R.string.diag_link_inactive
+                null -> R.string.diag_link_unknown
+            }), subtitle = if (link.link?.vpn == true) stringResource(R.string.network_vpn_note) else null)
+            SettingsDivider()
+            SettingsLine(context.getString(R.string.diag_link_synthetic), if (options.fakeIp) context.getString(R.string.diag_link_auto) else context.getString(R.string.diag_link_off))
+        }
     }
     Spacer(Modifier.height(22.dp))
     SettingsSection(context.getString(R.string.diag_link_errors), footer = report ?: context.getString(
         if (logging.mode == LogMode.OFF) R.string.diag_link_disabled else R.string.diag_link_notice)) {
-        SettingsLine(context.getString(R.string.diag_link_export), accent = true, enabled = errors.isNotEmpty()) { export.launch("Coda-network.txt") }
+        if (!caps.tvActive || caps.canCreateDocument) {
+            SettingsLine(context.getString(R.string.diag_link_export), accent = true, enabled = errors.isNotEmpty()) {
+                runWithRecoverableUiFailure(
+                    if (caps.tvActive) "电视无文件选择器，请在「日志与诊断」通过局域网导出完整诊断包" else context.getString(R.string.diag_link_failed),
+                    { export.launch("Coda-network.txt") },
+                    notify,
+                )
+            }
+        } else {
+            SettingsLine("局域网导出网络诊断", subtitle = "请在「日志与诊断」中导出 ZIP 诊断包，内含网络诊断摘要")
+        }
         if (errors.isEmpty()) SettingsLine(context.getString(R.string.diag_link_empty))
         errors.forEach { row ->
             SettingsDivider()

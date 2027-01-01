@@ -45,6 +45,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,6 +55,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -249,18 +252,26 @@ internal fun LiquidGlassAlertDialog(
             // An ancestor clickable merges its descendants, but paneTitle must stay on
             // the dialog. A sibling also prevents blank space inside the card dismissing it.
             if (dismissOnClickOutside) {
-                Spacer(Modifier.matchParentSize().clickable(
-                    interactionSource = scrimInteraction,
-                    indication = null,
-                    onClickLabel = "关闭对话框",
-                    onClick = onDismissRequest,
-                ))
+                Spacer(
+                    Modifier
+                        .matchParentSize()
+                        .focusProperties { canFocus = false }
+                        .clickable(
+                            interactionSource = scrimInteraction,
+                            indication = null,
+                            onClickLabel = "关闭对话框",
+                            onClick = onDismissRequest,
+                        ),
+                )
             }
+            val tv = LocalTvEnvironment.current
+            val horizontalPad = if (tv.active) maxOf(24.dp, tv.horizontalOverscan) else 24.dp
+            val verticalPad = if (tv.active) maxOf(20.dp, tv.verticalOverscan) else 20.dp
             Box(
                 modifier = Modifier
                     .systemBarsPadding()
                     .imePadding()
-                    .padding(horizontal = 24.dp, vertical = 20.dp)
+                    .padding(horizontal = horizontalPad, vertical = verticalPad)
                     .widthIn(min = 280.dp, max = maxWidth)
                     .fillMaxWidth()
                     .graphicsLayer {
@@ -345,13 +356,26 @@ private fun LiquidDialogActionBar(
     actions: List<LiquidDialogAction>,
     palette: LiquidDialogColors,
 ) {
+    val tv = LocalTvEnvironment.current.active
     val stacked = shouldStackDialogActions(actions)
     val ordered = orderedDialogActions(actions, stacked)
+    val initialFocusIndex = remember(ordered) {
+        ordered.indexOfFirst { it.enabled && it.role == LiquidDialogActionRole.Cancel }
+            .takeIf { it >= 0 }
+            ?: ordered.indexOfFirst { it.enabled }
+    }
+    val defaultFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(tv, initialFocusIndex) {
+        if (tv && initialFocusIndex >= 0) {
+            kotlinx.coroutines.yield()
+            runCatching { defaultFocus.requestFocus() }
+        }
+    }
     if (ordered.size == 1) {
         LiquidDialogButton(
             action = ordered[0],
             palette = palette,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().then(if (initialFocusIndex == 0) Modifier.focusRequester(defaultFocus) else Modifier),
         )
     } else if (!stacked) {
         Row(
@@ -359,11 +383,11 @@ private fun LiquidDialogActionBar(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ordered.forEach { action ->
+            ordered.forEachIndexed { index, action ->
                 LiquidDialogButton(
                     action = action,
                     palette = palette,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).then(if (index == initialFocusIndex) Modifier.focusRequester(defaultFocus) else Modifier),
                 )
             }
         }
@@ -372,11 +396,11 @@ private fun LiquidDialogActionBar(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            ordered.forEach { action ->
+            ordered.forEachIndexed { index, action ->
                 LiquidDialogButton(
                     action = action,
                     palette = palette,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().then(if (index == initialFocusIndex) Modifier.focusRequester(defaultFocus) else Modifier),
                 )
             }
         }
@@ -413,16 +437,23 @@ private fun LiquidDialogButton(
         LiquidDialogActionRole.Primary, LiquidDialogActionRole.Destructive -> FontWeight.SemiBold
     }
 
+    val tv = LocalTvEnvironment.current.active
+    val buttonFocused by interactionSource.collectIsFocusedAsState()
     Box(
         modifier = modifier
             .heightIn(min = 48.dp)
             .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+                scaleX = if (tv && buttonFocused) 1.04f else scale
+                scaleY = if (tv && buttonFocused) 1.04f else scale
             }
             .alpha(if (action.enabled) 1f else 0.42f)
             .clip(CircleShape)
             .background(containerColor)
+            .then(
+                if (tv && buttonFocused) {
+                    Modifier.border(2.2.dp, Color.White.copy(alpha = 0.92f), CircleShape)
+                } else Modifier,
+            )
             .then(
                 if (pressed && action.enabled) {
                     Modifier.background(Color.White.copy(alpha = if (action.role == LiquidDialogActionRole.Cancel) 0.08f else 0.14f))
@@ -464,6 +495,8 @@ internal fun LiquidDialogTextField(
     visualTransformation: VisualTransformation = VisualTransformation.None,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
+    qrInputOnTv: Boolean = true,
+    httpsOnlyQr: Boolean = false,
 ) {
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val runtime = LocalGlassController.current?.runtime ?: GlassRuntime()
@@ -473,6 +506,9 @@ internal fun LiquidDialogTextField(
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
     val fieldShape = remember { ContinuousGlassShape(16.dp) }
+    val tv = LocalTvEnvironment.current.active
+    val allowQr = tv && qrInputOnTv && visualTransformation == VisualTransformation.None
+    var showQr by remember { mutableStateOf(false) }
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (!label.isNullOrBlank()) {
@@ -485,6 +521,7 @@ internal fun LiquidDialogTextField(
             )
         }
         BasicTextField(
+            modifier = Modifier.tvFieldNavigation(singleLine),
             value = value,
             onValueChange = onValueChange,
             singleLine = singleLine,
@@ -527,6 +564,44 @@ internal fun LiquidDialogTextField(
                 }
             },
         )
+        if (allowQr) {
+            val bridge = LocalTvRemoteInputBridge.current
+            val fieldId = remember { "dialog-field:${System.identityHashCode(onValueChange)}" }
+            val currentOnChange by rememberUpdatedState(onValueChange)
+            LaunchedEffect(focused, value, bridge) {
+                if (bridge != null) {
+                    if (focused) {
+                        bridge.focus(
+                            TvInputTarget(
+                                id = fieldId,
+                                label = label ?: placeholder ?: "电视输入框",
+                                value = value,
+                                submitLabel = "填入",
+                                isSecret = false,
+                                onValue = { currentOnChange(it) },
+                                onSubmit = { currentOnChange(it) },
+                            ),
+                        )
+                    } else {
+                        bridge.blur(fieldId)
+                    }
+                    CodaApplication.currentOrNull()?.tvConnect?.notifyInputFocusChanged()
+                }
+            }
+            DisposableEffect(bridge) {
+                onDispose {
+                    bridge?.blur(fieldId)
+                    CodaApplication.currentOrNull()?.tvConnect?.notifyInputFocusChanged()
+                }
+            }
+            TvGlassPillButton(onClick = { showQr = true }) {
+                Text(
+                    text = androidx.compose.ui.res.stringResource(R.string.tv_connect_phone_input),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
+        }
         if (!supportingText.isNullOrBlank()) {
             Text(
                 text = supportingText,
@@ -535,6 +610,15 @@ internal fun LiquidDialogTextField(
                 lineHeight = 16.sp,
             )
         }
+    }
+    if (showQr) {
+        TvQrCompanionDialog(
+            mode = TvLanCompanionMode.TextInput,
+            httpsOnlyText = httpsOnlyQr,
+            promptLabel = label ?: placeholder.orEmpty(),
+            onDismiss = { showQr = false },
+            onText = { incoming -> onValueChange(incoming) },
+        )
     }
 }
 

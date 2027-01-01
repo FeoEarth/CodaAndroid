@@ -2,6 +2,8 @@
 package org.feoearth.coda
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -16,6 +18,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.input.ImeAction
@@ -45,7 +48,12 @@ internal fun PluginSignInForm(
     val pending by form.verification.pending.collectAsState()
     val checking by form.verification.checking.collectAsState()
     val retry = pending
-    val submit = { focus.clearFocus(); form.submit(true) }
+    val tv = LocalTvEnvironment.current.active
+    val keyboard = LocalSoftwareKeyboardController.current
+    val submit = {
+        if (tv) keyboard?.hide() else focus.clearFocus()
+        form.submit(true)
+    }
     if (!form.web) SmsRows(form, enabled, submit)
     val feedback = when (form.stage) {
         LoginStage.Input, LoginStage.Sending, LoginStage.Success -> ""
@@ -135,8 +143,47 @@ private fun LoginInput(
     modifier: Modifier, secret: Boolean = false, action: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    BasicTextField(value, change, modifier.semantics { contentType = type; contentDescription = label },
-        enabled = enabled, singleLine = true,
+    val tv = LocalTvEnvironment.current.active
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    if (tv) {
+        val bridge = LocalTvRemoteInputBridge.current
+        val fieldId = remember(label) { "login-input:${label.hashCode()}:${System.identityHashCode(interaction)}" }
+        val latestChange by rememberUpdatedState(change)
+        val latestAction by rememberUpdatedState(action)
+        LaunchedEffect(focused, value, bridge, enabled, secret) {
+            if (bridge != null) {
+                if (focused && enabled && !secret) {
+                    bridge.focus(
+                        TvInputTarget(
+                            id = fieldId,
+                            label = label,
+                            value = value,
+                            submitLabel = "确认",
+                            isSecret = false,
+                            onValue = { latestChange(it) },
+                            onSubmit = { latestChange(it); latestAction() },
+                        ),
+                    )
+                } else {
+                    bridge.blur(fieldId)
+                }
+                CodaApplication.currentOrNull()?.tvConnect?.notifyInputFocusChanged()
+            }
+        }
+        DisposableEffect(bridge, fieldId) {
+            onDispose {
+                bridge?.blur(fieldId)
+                CodaApplication.currentOrNull()?.tvConnect?.notifyInputFocusChanged()
+            }
+        }
+    }
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp)
+    val frame = if (tv && focused) {
+        Modifier.border(2.dp, colors.primary, shape).padding(horizontal = 8.dp)
+    } else Modifier
+    BasicTextField(value, change, modifier.tvFieldNavigation().semantics { contentType = type; contentDescription = label },
+        enabled = enabled, singleLine = true, interactionSource = interaction,
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
         cursorBrush = SolidColor(colors.primary),
         keyboardOptions = KeyboardOptions(keyboardType = if (secret) KeyboardType.NumberPassword else KeyboardType.Phone,
@@ -144,7 +191,7 @@ private fun LoginInput(
         keyboardActions = KeyboardActions(onNext = { action() }, onDone = { action() }),
         visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
         decorationBox = { input ->
-            Box(Modifier.heightIn(min = 48.dp).padding(vertical = 8.dp), contentAlignment = Alignment.CenterStart) {
+            Box(Modifier.heightIn(min = 48.dp).then(frame).padding(vertical = 8.dp), contentAlignment = Alignment.CenterStart) {
                 if (value.isEmpty()) Text(label, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
                 input()
             }

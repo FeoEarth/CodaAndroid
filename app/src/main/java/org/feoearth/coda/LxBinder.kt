@@ -8,7 +8,7 @@ import android.content.ServiceConnection
 import android.os.IBinder
 import android.os.ParcelFileDescriptor
 import android.os.RemoteException
-import java.util.concurrent.CompletableFuture
+import java9.util.concurrent.CompletableFuture
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
@@ -167,7 +167,7 @@ internal class LxBinder(private val context: Context) {
     }
 }
 
-internal fun <T> CompletableFuture<T>.before(deadlineNs: Long): T {
+internal fun <T> java.util.concurrent.Future<T>.before(deadlineNs: Long): T {
     val ns = deadlineNs - System.nanoTime()
     if (ns <= 0) throw LxRequestTimeout()
     return try {

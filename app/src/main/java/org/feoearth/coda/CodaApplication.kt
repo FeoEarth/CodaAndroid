@@ -18,6 +18,8 @@ class CodaApplication : Application(), Configuration.Provider, SingletonImageLoa
     internal val vehicle by lazy { VehicleCoordinator(this) }
     internal val music by lazy { LocalMusicRepository(this) }
     internal val listening by lazy { ListeningJournal(this) }
+    internal val tvConnect by lazy { TvConnectCoordinator(this) }
+    internal val tvRemote by lazy { TvRemoteClient(this) }
 
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     override fun onCreate() {
@@ -65,6 +67,7 @@ class CodaApplication : Application(), Configuration.Provider, SingletonImageLoa
         }
         music.start()
         vehicle.start()
+        tvConnect.startObservingPlayback()
     }
 
     companion object {

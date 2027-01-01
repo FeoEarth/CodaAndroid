@@ -2,6 +2,7 @@
 package org.feoearth.coda
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
@@ -10,6 +11,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.view.View
 import android.view.ViewTreeObserver
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -24,6 +26,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.view.doOnAttach
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -48,6 +51,7 @@ internal val LocalRequestDownloadNotificationPermission = compositionLocalOf<(()
 
 class MainActivity : ComponentActivity() {
     private var uiReady = false
+    private var tvActive = false
     private val model by viewModels<CodaModel>()
     private var pendingDestination by mutableStateOf<String?>(null)
     private var voice: Job? = null
@@ -96,33 +100,55 @@ class MainActivity : ComponentActivity() {
             pendingOpenDownloadTasks = savedInstanceState.getBoolean(DownloadNotificationManager.EXTRA_OPEN_DOWNLOAD_TASKS, false)
             notificationPermissionPrompted = savedInstanceState.getBoolean(NOTIFICATION_PROMPTED_KEY, false)
         }
-        scheduleDeferredComponents()
+        // Before Android 8, attaching the decor drops OnDrawListeners from its floating observer.
+        window.decorView.doOnAttach { scheduleDeferredComponents(it) }
         setContent {
             CodaTheme {
                 ProvideGlassController {
                     ProvideFluidBackgroundSettings {
-                        CompositionLocalProvider(
-                            LocalRequestDownloadNotificationPermission provides ::requestDownloadNotificationPermissionIfNeeded,
-                            LocalGlassScene provides rememberGlassScene(),
-                        ) {
-                            val onboardingPending = model.onboarding.nextStep != null
-                            val vehicle = (application as CodaApplication).vehicle
-                            LifecycleResumeEffect(vehicle, onboardingPending) {
-                                vehicle.foreground(!onboardingPending)
-                                onPauseOrDispose { vehicle.foreground(false) }
+                        ProvideTvEnvironment {
+                            CompositionLocalProvider(
+                                LocalRequestDownloadNotificationPermission provides ::requestDownloadNotificationPermissionIfNeeded,
+                                LocalGlassScene provides rememberGlassScene(),
+                            ) {
+                                val onboardingPending = model.onboarding.nextStep != null
+                                val vehicle = (application as CodaApplication).vehicle
+                                LifecycleResumeEffect(vehicle, onboardingPending) {
+                                    vehicle.foreground(!onboardingPending)
+                                    onPauseOrDispose { vehicle.foreground(false) }
+                                }
+                                val activeTv = LocalTvEnvironment.current.active
+                                val connectEnabled = LocalTvPreferences.current?.connectEnabled ?: true
+                                androidx.compose.runtime.SideEffect {
+                                    tvActive = activeTv
+                                    (application as CodaApplication).tvConnect.updateTvPolicy(activeTv, connectEnabled)
+                                }
+                                if (activeTv) {
+                                    TvRootScreen(
+                                        model = model,
+                                        pendingSearch = pendingSearch.takeUnless { onboardingPending },
+                                        consumeSearch = { pendingSearch = null },
+                                        mediaDestination = pendingDestination.takeIf { deferredComponentsStarted && !onboardingPending },
+                                        consumeDestination = { pendingDestination = null },
+                                        pendingOpenDownloads = pendingOpenDownloads && deferredComponentsStarted && !onboardingPending,
+                                        pendingOpenDownloadTasks = pendingOpenDownloadTasks && deferredComponentsStarted,
+                                        consumeOpenDownloads = { pendingOpenDownloads = false; pendingOpenDownloadTasks = false },
+                                    )
+                                } else {
+                                    CodaScreen(
+                                        model = model,
+                                        pendingSearch = pendingSearch.takeUnless { onboardingPending },
+                                        consumeSearch = { pendingSearch = null },
+                                        mediaDestination = pendingDestination.takeIf { deferredComponentsStarted && !onboardingPending },
+                                        consumeDestination = { pendingDestination = null },
+                                        pendingOpenDownloads = pendingOpenDownloads && deferredComponentsStarted && !onboardingPending,
+                                        pendingOpenDownloadTasks = pendingOpenDownloadTasks && deferredComponentsStarted,
+                                        consumeOpenDownloads = { pendingOpenDownloads = false; pendingOpenDownloadTasks = false },
+                                    )
+                                }
+                                if (onboardingPending) FirstLaunchOnboarding(model, onDecline = ::finish)
+                                RuntimeAccessDialog()
                             }
-                            CodaScreen(
-                                model = model,
-                                pendingSearch = pendingSearch.takeUnless { onboardingPending },
-                                consumeSearch = { pendingSearch = null },
-                                mediaDestination = pendingDestination.takeIf { deferredComponentsStarted && !onboardingPending },
-                                consumeDestination = { pendingDestination = null },
-                                pendingOpenDownloads = pendingOpenDownloads && deferredComponentsStarted && !onboardingPending,
-                                pendingOpenDownloadTasks = pendingOpenDownloadTasks && deferredComponentsStarted,
-                                consumeOpenDownloads = { pendingOpenDownloads = false; pendingOpenDownloadTasks = false },
-                            )
-                            if (onboardingPending) FirstLaunchOnboarding(model, onDecline = ::finish)
-                            RuntimeAccessDialog()
                         }
                     }
                 }
@@ -130,9 +156,18 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun scheduleDeferredComponents() {
-        if (startupDrawListener != null) return
-        val decor = window.decorView
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        if (uiReady && tvActive && handleTvMediaKey(event, model)) return true
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        if (uiReady && tvActive && handleTvMediaKey(event, model)) return true
+        return super.onKeyUp(keyCode, event)
+    }
+
+    private fun scheduleDeferredComponents(decor: View) {
+        if (startupDrawListener != null || deferredComponentsStarted || isDestroyed || isFinishing) return
         val observer = decor.viewTreeObserver
         var scheduled = false
         val listener = object : ViewTreeObserver.OnDrawListener {
@@ -373,14 +408,14 @@ class CodaModel(private val app: android.app.Application) : AndroidViewModel(app
     internal val downloadManager by lazy(LazyThreadSafetyMode.NONE) { DownloadManager.obtain(app) }
     private val localLyrics = LocalLyrics(app)
     private val lyricConnectivity = LyricConnectivity(app)
-    private val lyricCache = LyricCache(java.io.File(app.filesDir, "lyrics"))
+    private val lyricCache = LyricCache.obtain(app)
     internal val lyricsStore = LyricsStore(viewModelScope,
         LyricRepository(
             ProviderLyricGateway(AmllLyrics(AmllStorage.forCache(app.cacheDir))),
             lyricCache,
             localLyrics::available,
             connected = lyricConnectivity::connected,
-            offlineLyrics = OfflineMetadataStore.obtain(app)::readLyrics,
+            offlineLyrics = { OfflineMetadataStore.obtain(app).readLyrics(it) },
             onResolved = { track, selection ->
                 val scope = downloadManager.downloadScope(track)
                 val record = scope?.let { downloadManager.store.record(it, track.id) }
@@ -389,14 +424,17 @@ class CodaModel(private val app: android.app.Application) : AndroidViewModel(app
                 }
             },
         ),
-        AndroidLyricPreferences(library.preferences),
+        AndroidLyricPreferences(
+            library.preferences,
+            app.getSharedPreferences("coda-lyric-runtime", Context.MODE_PRIVATE),
+        ),
         app)
     internal val lyricFiles = LyricFileActions(viewModelScope, localLyrics, lyricCache, lyricsStore)
     internal val queueControls = PlaybackQueueControls(onSelection = { requests.cancel() }) { controller }
     internal val listeningQueue = PlayerQueue.listening
     internal val customSources by lazy(LazyThreadSafetyMode.NONE) { LxSource.obtain(app) }
     internal val playbackSources by lazy(LazyThreadSafetyMode.NONE) {
-        PlaybackSourceControls(app, library.preferences, viewModelScope, customSources) { controller }
+        PlaybackSourceControls(app, library.preferences, viewModelScope, { customSources }) { controller }
     }
     private val connection: PlaybackConnection = PlaybackConnection(app, viewModelScope,
         attached = { if (hostForeground) attachPlayerListener(it) },
@@ -413,6 +451,7 @@ class CodaModel(private val app: android.app.Application) : AndroidViewModel(app
     private var downloadedCollectorJob: Job? = null
     private var playerQualityCollectorJob: Job? = null
     private var playbackOutputCollectorJob: Job? = null
+    private var connectNoticeCollectorJob: Job? = null
     private var playbackPreferencesCollectorJob: Job? = null
     private var playerListener: Player.Listener? = null
     private val requests = PlaybackRequests(viewModelScope, connection::connect,
@@ -527,9 +566,9 @@ class CodaModel(private val app: android.app.Application) : AndroidViewModel(app
         private set
 
     internal val sync = DeviceSync(app, viewModelScope, queueControls,
-        canPublish = { !requests.pending && controller?.isConnected == true && current != null && !playingPreview },
+        canPublish = { !requests.pending && !CodaConnectRouter.state.value.isRemote && controller?.isConnected == true && current != null && !playingPreview },
         emptyQueue = { !requests.pending && controller?.let { it.isConnected && it.mediaItemCount == 0 } == true &&
-            playbackQueue.slots.isEmpty() && withContext(Dispatchers.IO) { !library.preferences.hasPersistedPlaybackQueue() } },
+            playbackQueue.slots.isEmpty() && withContext(Dispatchers.IO) { !hasPersistedPlaybackQueue(app) } },
         ensurePlayer = { connection.connect() },
         ready = { startupAccountsRestored && musicAccounts.initialized },
         applied = {
@@ -551,6 +590,7 @@ class CodaModel(private val app: android.app.Application) : AndroidViewModel(app
 
     init {
         library.preferences.registerOnSharedPreferenceChangeListener(libraryObserver)
+        library.listPreferences.registerOnSharedPreferenceChangeListener(libraryObserver)
         enqueueStartupTasks()
         viewModelScope.launch {
             accountStateReady.await()
@@ -607,7 +647,7 @@ class CodaModel(private val app: android.app.Application) : AndroidViewModel(app
         // In full recovery a broken service or saved queue cannot prevent opening diagnostics.
         // Explicit play requests and media deep links still bind through PlaybackConnection.
         if (RuntimeSafety.mode.extensions) startupScheduler.enqueue("playback-session", StartupTaskScheduler.Priority.PLAYBACK_SESSION) {
-            if (playbackQueue.slots.isNotEmpty() || withContext(Dispatchers.IO) { library.preferences.hasPersistedPlaybackQueue() }) {
+            if (playbackQueue.slots.isNotEmpty() || withContext(Dispatchers.IO) { hasPersistedPlaybackQueue(app) }) {
                 connection.connect()
             }
         }
@@ -669,6 +709,8 @@ class CodaModel(private val app: android.app.Application) : AndroidViewModel(app
             playerQualityCollectorJob = null
             playbackOutputCollectorJob?.cancel()
             playbackOutputCollectorJob = null
+            connectNoticeCollectorJob?.cancel()
+            connectNoticeCollectorJob = null
             playbackPreferencesCollectorJob?.cancel()
             playbackPreferencesCollectorJob = null
             lyricConnectivity.close()
@@ -729,6 +771,13 @@ class CodaModel(private val app: android.app.Application) : AndroidViewModel(app
         if (playbackOutputCollectorJob?.isActive != true) {
             playbackOutputCollectorJob = viewModelScope.launch {
                 PlaybackOutput.updates.collect { playbackOutput = it }
+            }
+        }
+        if (connectNoticeCollectorJob?.isActive != true) {
+            connectNoticeCollectorJob = viewModelScope.launch {
+                CodaConnectRouter.notices.collect { notice ->
+                    playbackNotice = notice
+                }
             }
         }
     }
@@ -849,6 +898,15 @@ class CodaModel(private val app: android.app.Application) : AndroidViewModel(app
 
     internal fun cancelAccountSignIn(provider: MusicProvider, @Suppress("UNUSED_PARAMETER") adding: Boolean = false) =
         signIns.cancel(provider)
+
+    internal suspend fun saveApprovedRemoteLogin(provider: MusicProvider, login: ScriptLogin) {
+        var saved = false
+        signIns.run(provider, signIns.revision(provider)) {
+            completePluginLogin(provider, login, addOnly = false)
+            saved = true
+        }
+        check(saved) { "该平台正在保存账号" }
+    }
 
     internal suspend fun completePluginLogin(provider: MusicProvider, login: ScriptLogin, addOnly: Boolean) {
         loginForeground.awaitActive()
@@ -1462,8 +1520,13 @@ class CodaModel(private val app: android.app.Application) : AndroidViewModel(app
         }
     }
 
-    internal fun play(tracks: List<Track>, index: Int, source: Long = 0, intent: PlaybackIntent = PlaybackIntent.Normal) {
-        requests.play(tracks, index, tracks.getOrNull(index)?.playbackProvider) { it.mediaItemFrom(source, intent) }
+    internal val localPlaybackSelections get() = requests.localSelections
+
+    internal fun play(
+        tracks: List<Track>, index: Int, source: Long = 0, intent: PlaybackIntent = PlaybackIntent.Normal,
+        fromRemote: Boolean = false,
+    ) {
+        requests.play(tracks, index, tracks.getOrNull(index)?.playbackProvider, fromRemote) { it.mediaItemFrom(source, intent) }
     }
 
     internal fun playDownloads(records: List<OfflineAudioRecord>, index: Int) {
@@ -1497,6 +1560,8 @@ class CodaModel(private val app: android.app.Application) : AndroidViewModel(app
         featuredPlaybackJob?.cancel()
         featuredPlaybackJob = null
     }
+
+    internal fun stopPlayback() = requests.stop(controller)
 
     fun togglePlay() {
         if (requests.pending) {
@@ -1571,6 +1636,51 @@ class CodaModel(private val app: android.app.Application) : AndroidViewModel(app
 
     fun toggleShuffle() { controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled } }
 
+    internal val connectRoute: kotlinx.coroutines.flow.StateFlow<CodaConnectRouteState> get() = CodaConnectRouter.state
+
+    internal fun switchPlaybackToTv(tv: SavedTvEndpoint, followExisting: Boolean = false) {
+        viewModelScope.launch {
+            val player = connection.connect()
+            if (player == null || !player.isConnected) {
+                playbackNotice = "播放器正在连接，请稍后重试"
+                return@launch
+            }
+            player.sendCustomCommand(
+                SessionCommand(CODA_CONNECT_SWITCH_TV, Bundle.EMPTY),
+                Bundle().apply { putString("deviceId", tv.deviceId); putBoolean("followExisting", followExisting) },
+            )
+        }
+    }
+
+    internal fun switchPlaybackToLocal(sourceDeviceId: String? = null) {
+        viewModelScope.launch {
+            val player = connection.connect()
+            if (player == null || !player.isConnected) {
+                playbackNotice = "播放器正在连接，请稍后重试"
+                return@launch
+            }
+            val args = Bundle().apply { sourceDeviceId?.let { putString("deviceId", it) } }
+            player.sendCustomCommand(SessionCommand(CODA_CONNECT_SWITCH_LOCAL, Bundle.EMPTY), args)
+        }
+    }
+
+    internal fun disconnectConnectTv() {
+        viewModelScope.launch {
+            val player = connection.connect() ?: return@launch
+            if (player.isConnected) {
+                player.sendCustomCommand(SessionCommand(CODA_CONNECT_DISCONNECT, Bundle.EMPTY), Bundle.EMPTY)
+            }
+        }
+    }
+
+    internal fun setConnectVolume(fraction: Float) {
+        val player = controller?.takeIf { it.isConnected } ?: return
+        player.sendCustomCommand(
+            SessionCommand(CODA_CONNECT_VOLUME, Bundle.EMPTY),
+            Bundle().apply { putFloat("level", fraction.coerceIn(0f, 1f)) },
+        )
+    }
+
     internal fun commentsStore(track: Track): SongCommentsStore {
         val threads = songComments
         if (threads != null && threads.matches(track)) return threads.store()
@@ -1629,5 +1739,6 @@ class CodaModel(private val app: android.app.Application) : AndroidViewModel(app
         clock.setForeground(false)
         connection.close()
         library.preferences.unregisterOnSharedPreferenceChangeListener(libraryObserver)
+        library.listPreferences.unregisterOnSharedPreferenceChangeListener(libraryObserver)
     }
 }

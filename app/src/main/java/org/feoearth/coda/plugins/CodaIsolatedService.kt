@@ -9,7 +9,7 @@ import android.os.IBinder
 import android.os.ParcelFileDescriptor
 import android.os.Process
 import com.whl.quickjs.wrapper.QuickJSException
-import java.util.concurrent.CompletableFuture
+import java9.util.concurrent.CompletableFuture
 import java.util.concurrent.Semaphore
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.ScheduledThreadPoolExecutor

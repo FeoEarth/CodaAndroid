@@ -128,11 +128,20 @@ internal class PluginData(initial: JSONObject, private val save: (JSONObject) ->
 
     @Synchronized fun edit(section: String, change: (JSONObject) -> Unit) {
         if (!valid) throw PluginFailure("cancelled", "插件授权已变更")
-        val doc = JSONObject(root.toString())
-        val data = doc.optJSONObject(section) ?: JSONObject()
+        val existingSection = root.optJSONObject(section)
+        val before = existingSection?.toString() ?: "{}"
+        val data = JSONObject(before)
         change(data)
+        val after = data.toString()
+        if (existingSection != null && after == before) return
         val limit = if (section == "storage") 4 * 1024 * 1024 else 512 * 1024
-        if (data.toString().toByteArray().size > limit) throw PluginFailure("storage-full", "插件存储空间不足")
+        if (after.toByteArray().size > limit) throw PluginFailure("storage-full", "插件存储空间不足")
+        val doc = JSONObject()
+        val keys = root.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            if (key != section) doc.put(key, root.get(key))
+        }
         doc.put(section, data)
         save(doc)
         root = doc

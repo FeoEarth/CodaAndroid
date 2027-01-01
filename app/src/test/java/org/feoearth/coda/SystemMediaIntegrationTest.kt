@@ -171,6 +171,29 @@ class SystemMediaIntegrationTest {
         assertEquals(Player.STATE_IDLE, player.playbackState)
     }
 
+    @Test fun exitStopsSessionAndCancelsPendingSelectionWithoutClearingQueue() {
+        restore()
+        val connection = MediaController.Builder(context, session.token).buildAsync()
+        try {
+            val controller = connection.completed()
+            player.playWhenReady = true
+            idleUntil { controller.playWhenReady }
+            val binding = CompletableDeferred<MediaController?>()
+            var cancelled = 0
+            val requests = PlaybackRequests(scope, { binding.await() }, { cancelled++ }, {}, { fail("Unexpected submission") })
+            requests.play(listOf(track), 0) { it.mediaItemFrom(0) }
+            assertTrue(requests.pending)
+            requests.stop(controller)
+            assertFalse(requests.pending)
+            assertEquals(2, cancelled)
+            binding.complete(controller)
+            idleUntil { !player.playWhenReady && player.playbackState == Player.STATE_IDLE }
+            assertEquals(saved, queue.capture())
+        } finally {
+            MediaController.releaseFuture(connection)
+        }
+    }
+
     @Test fun realControllerCancelsAPlayWhileTheCheckpointIsStillLoading() {
         var started = false
         player.addListener(object : Player.Listener {

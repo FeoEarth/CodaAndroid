@@ -12,6 +12,8 @@
         <exclude domain="sharedpref" path="bluetooth-lyrics.xml" />
         <exclude domain="sharedpref" path="coda-diagnostics.xml" />
         <exclude domain="sharedpref" path="official-audio-index.xml" />
+        <exclude domain="sharedpref" path="coda-tv-connect-devices.xml" />
+        <exclude domain="sharedpref" path="coda-tv-remote-saved.xml" />
         <exclude domain="database" path="local-music.db" />
         <exclude domain="database" path="local-music.db-wal" />
         <exclude domain="database" path="local-music.db-shm" />

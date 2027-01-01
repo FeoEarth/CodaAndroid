@@ -77,12 +77,20 @@ internal fun SettingsLine(
     enabled: Boolean = true, accent: Boolean = false, kind: SettingsRowKind = SettingsRowKind.Plain,
     mark: Painter? = null, trailing: @Composable (() -> Unit)? = null, action: (() -> Unit)? = null,
 ) {
+    val tv = LocalTvEnvironment.current.active
     val colors = MaterialTheme.colorScheme
     val text = if (accent) colors.primary else colors.onSurface
     val foreground = if (enabled) text else text.copy(alpha = .38f)
-    val click = if (action == null) Modifier else Modifier.clickable(null,
+    val links = if (tv && kind == SettingsRowKind.Page) LocalTvSettingsLinks.current else null
+    val click = if (action == null) {
+        if (tv && trailing == null) Modifier.semantics(mergeDescendants = true) {}.tvReadableBlock() else Modifier
+    } else if (tv) Modifier.tvFocusableSurface(
+        shape = ContinuousGlassShape(14.dp), scaleFocused = 1f, enabled = enabled,
+        focusRequester = links?.requester(title),
+        onClick = { links?.opened(title); action() },
+    ) else Modifier.clickable(null,
         pressIndication(PressFeedback.Row, colors.onSurface), enabled = enabled, role = Role.Button, onClick = action)
-    Row(Modifier.fillMaxWidth().then(click).heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 9.dp),
+    Row(Modifier.fillMaxWidth().then(click).heightIn(min = if (tv) 52.dp else 48.dp).padding(horizontal = 16.dp, vertical = if (tv) 11.dp else 9.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
         if (icon != null || mark != null) Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) {
             if (mark != null) Icon(mark, null, Modifier.size(19.dp), tint = foreground)
@@ -127,13 +135,18 @@ internal fun SettingsToggle(
     title: String, checked: Boolean, change: (Boolean) -> Unit, subtitle: String? = null,
     icon: ImageVector? = null, enabled: Boolean = true, mark: Painter? = null,
 ) {
+    val tv = LocalTvEnvironment.current.active
     val colors = MaterialTheme.colorScheme
     val foreground = colors.onSurface.copy(alpha = if (enabled) 1f else .38f)
     val interaction = remember { MutableInteractionSource() }
-    Row(Modifier.fillMaxWidth().toggleable(checked, interactionSource = interaction,
+    val toggle = if (tv) Modifier.tvFocusableSurface(
+        shape = ContinuousGlassShape(14.dp), scaleFocused = 1f, enabled = enabled,
+        interactionSource = interaction, toggleState = checked, onClick = { change(!checked) },
+    ) else Modifier.toggleable(checked, interactionSource = interaction,
         indication = pressIndication(PressFeedback.Row, colors.onSurface),
         enabled = enabled, role = Role.Switch, onValueChange = change)
-        .heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 9.dp),
+    Row(Modifier.fillMaxWidth().then(toggle)
+        .heightIn(min = if (tv) 52.dp else 48.dp).padding(horizontal = 16.dp, vertical = if (tv) 11.dp else 9.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         if (icon != null || mark != null) Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) {
             if (mark != null) Icon(mark, null, Modifier.size(19.dp), tint = foreground)

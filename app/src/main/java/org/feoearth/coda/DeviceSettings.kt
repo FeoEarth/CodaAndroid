@@ -31,31 +31,69 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun DeviceSettings(navigate: (SettingsPage) -> Unit) {
     val context = LocalContext.current
+    val tv = LocalTvEnvironment.current.active
     val connected by AndroidAutoSettings.connected.collectAsStateWithLifecycle()
     LaunchedEffect(context) { BluetoothLyrics.attach(context.applicationContext) }
     val loaded by BluetoothLyrics.loaded.collectAsStateWithLifecycle()
     val lyrics by BluetoothLyrics.state.collectAsStateWithLifecycle()
 
+    val tvConnectState = remember { CodaApplication.currentOrNull()?.tvConnect }?.state?.collectAsStateWithLifecycle()?.value
+    val tvRemote = remember { CodaApplication.currentOrNull()?.tvRemote }
+    val remoteSession = tvRemote?.session?.collectAsStateWithLifecycle()?.value
+    val discoveredTvs = tvRemote?.discoveredTvs?.collectAsStateWithLifecycle()?.value.orEmpty()
+    if (!tv && tvRemote != null) {
+        DisposableEffect(tvRemote) {
+            tvRemote.retainDiscovery()
+            onDispose { tvRemote.releaseDiscovery() }
+        }
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
         SettingsSection("外部设备") {
-            SettingsLine("车载", if (connected) "Android Auto 已连接" else null,
-                subtitle = "上车自动播放、蓝牙车辆与 Android Auto", kind = SettingsRowKind.Page) {
-                navigate(SettingsPage.Vehicle)
+            val tvStatus = if (tv) {
+                when {
+                    tvConnectState == null || !tvConnectState.enabled -> "已关闭"
+                    tvConnectState.onlineDeviceIds.isNotEmpty() -> "已连 ${tvConnectState.onlineDeviceIds.size} 台"
+                    tvConnectState.running -> "等待连接"
+                    else -> "未就绪"
+                }
+            } else {
+                when {
+                    remoteSession?.connected == true -> "已连 ${remoteSession.activeTv?.tvName ?: "TV"}"
+                    discoveredTvs.isNotEmpty() -> "发现 ${discoveredTvs.size} 台电视"
+                    else -> null
+                }
             }
-            SettingsDivider()
-            SettingsLine("蓝牙歌词", if (!loaded) "读取中…" else if (lyrics.enabled) "已开启" else "关闭",
-                subtitle = "歌词内容、显示方式与设备偏好", kind = SettingsRowKind.Page) {
-                navigate(SettingsPage.BluetoothLyrics)
+            SettingsLine(
+                title = "电视互联与遥控",
+                value = tvStatus,
+                subtitle = if (tv) "局域网持久连接、手机遥控、实时输入与加密同步" else "自动发现客厅 Coda TV，遥控播放并加密同步插件、账号与配置",
+                kind = SettingsRowKind.Page,
+            ) {
+                navigate(SettingsPage.TvConnect)
+            }
+            if (!tv) {
+                SettingsDivider()
+                SettingsLine("车载", if (connected) "Android Auto 已连接" else null,
+                    subtitle = "上车自动播放、蓝牙车辆与 Android Auto", kind = SettingsRowKind.Page) {
+                    navigate(SettingsPage.Vehicle)
+                }
+                SettingsDivider()
+                SettingsLine("蓝牙歌词", if (!loaded) "读取中…" else if (lyrics.enabled) "已开启" else "关闭",
+                    subtitle = "歌词内容、显示方式与设备偏好", kind = SettingsRowKind.Page) {
+                    navigate(SettingsPage.BluetoothLyrics)
+                }
             }
         }
-        SystemConnections()
+        SystemConnections(tv)
     }
 }
 
 @Composable
-private fun SystemConnections() {
+private fun SystemConnections(tv: Boolean) {
     val devices by PlaybackOutput.devices.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val caps = rememberTvSettingsCapabilities()
     val notify = rememberCodaToast()
     fun open(event: String, launch: () -> Unit) {
         runRequest(launch).onSuccess {
@@ -70,21 +108,26 @@ private fun SystemConnections() {
             subtitle = "切换输出设备，部分系统仅能打开音量面板", kind = SettingsRowKind.Link) {
             open("device.output.open") { showPlaybackDevices(context) }
         }
-        SettingsDivider()
-        SettingsLine("系统媒体与通知", subtitle = "通过锁屏、通知栏或耳机按键控制播放。点击管理 Coda 通知。",
-            kind = SettingsRowKind.Link) {
-            open("device.media.open") {
-                context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+        if (caps.canOpenNotifications) {
+            SettingsDivider()
+            SettingsLine("系统媒体与通知", subtitle = "通过锁屏、通知栏或耳机按键控制播放。点击管理 Coda 通知。",
+                kind = SettingsRowKind.Link) {
+                open("device.media.open") {
+                    context.startActivity(notificationSettingsIntent(context))
+                }
             }
         }
-        SettingsDivider()
-        SettingsLine("语音助理", subtitle = "在默认应用中选择助理。兼容的助理可用歌名或歌手搜索并播放。",
-            kind = SettingsRowKind.Link) {
-            open("device.voice.open") { context.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
+        if (android.os.Build.VERSION.SDK_INT >= 24 && caps.canOpenDefaultApps) {
+            SettingsDivider()
+            SettingsLine("语音助理", subtitle = "在默认应用中选择助理。兼容的助理可用歌名或歌手搜索并播放。",
+                kind = SettingsRowKind.Link) {
+                open("device.voice.open") { context.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
+            }
         }
-        SettingsDivider()
-        WidgetPinSettings()
+        if (!tv) {
+            SettingsDivider()
+            WidgetPinSettings()
+        }
     }
 }
 
@@ -94,13 +137,14 @@ private fun WidgetPinSettings() {
     val scope = rememberCoroutineScope()
     val notify = rememberCodaToast()
     val manager by produceState<AppWidgetManager?>(null, context) {
+        if (android.os.Build.VERSION.SDK_INT < 26) return@produceState
         value = withContext(Dispatchers.IO) {
             runRequest { context.getSystemService(AppWidgetManager::class.java)?.takeIf { it.isRequestPinAppWidgetSupported } }
                 .getOrNull()
         }
     }
     val host = manager
-    if (host == null) {
+    if (host == null || android.os.Build.VERSION.SDK_INT < 26) {
         SettingsLine("桌面小组件", subtitle = "长按桌面空白处，在小组件列表中选择 Coda 的紧凑、标准或大型播放器。")
         return
     }

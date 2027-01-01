@@ -18,7 +18,8 @@ Android 版移植自 [Wow-CaiCai/Coda](https://github.com/Wow-CaiCai/Coda)，采
 | [Media3](https://github.com/androidx/media) | ExoPlayer、媒体会话、OkHttp 数据源 | Apache-2.0 |
 | [Haze](Haze.md) 和 [Backdrop](Backdrop.md) | 背景模糊和玻璃效果 | Apache-2.0 |
 | [Coil](https://github.com/coil-kt/coil) | 图片加载与缓存 | Apache-2.0 |
-| [OkHttp](https://github.com/square/okhttp) | 网络请求 | Apache-2.0 |
+| [OkHttp 与 OkHttp TLS](https://github.com/square/okhttp) | 网络请求与电视 HTTPS 证书 | Apache-2.0 |
+| [desugar_jdk_libs](https://github.com/google/desugar_jdk_libs)、[android-retrofuture](https://github.com/retrostreams/android-retrofuture) 与 [android-retrostreams](https://github.com/retrostreams/android-retrostreams) | 旧版 Android 的 Java API 兼容 | [GPL-2.0 加 Classpath 例外](OpenJDK-GPL-2.0-Classpath.txt)，部分 JSR-166 代码采用 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | [Apache HttpCore 5](HttpCore-NOTICE) | 已授权音源连接的 HTTP 报文处理 | [Apache-2.0](HttpCore-LICENSE) |
 | [ZXing](https://github.com/zxing/zxing) | 二维码 | Apache-2.0，[NOTICE](ZXing-NOTICE) |
 | [Public Suffix List](PublicSuffixList-NOTICE) | OkHttp 域名后缀数据 | [MPL-2.0](MPL-2.0.txt) |

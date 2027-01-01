@@ -4,10 +4,6 @@ package org.feoearth.coda
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
-import java.nio.file.Files
-import java.nio.file.LinkOption.NOFOLLOW_LINKS
-import java.nio.file.StandardCopyOption.ATOMIC_MOVE
-import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.security.MessageDigest
 import java.util.zip.GZIPInputStream
 
@@ -31,7 +27,7 @@ internal class ICloudModuleFiles(
 
     private fun initialize() {
         if (!directory.isDirectory && !directory.mkdirs()) throw IOException("Module storage unavailable")
-        verifyModule(!Files.isSymbolicLink(directory.toPath()))
+        verifyModule(!StorageFiles.symbolicLink(directory))
         if (floor.exists()) {
             verifyModule(regular(floor) && floor.length() in 1..24)
             verifyModule(revision(floor.readText()) <= revision(version))
@@ -49,7 +45,7 @@ internal class ICloudModuleFiles(
         }
     }
 
-    private fun regular(file: File) = Files.isRegularFile(file.toPath(), NOFOLLOW_LINKS)
+    private fun regular(file: File) = StorageFiles.regularFile(file)
 
     private fun checkDigest(file: File, size: Long, expected: String) {
         verifyModule(regular(file) && file.length() == size)
@@ -81,7 +77,7 @@ internal class ICloudModuleFiles(
                 it.fd.sync()
             }
             if (target == binary || target == next) verifyLibrary(tmp)
-            Files.move(tmp.toPath(), target.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+            StorageFiles.move(tmp, target)
         } finally {
             tmp.delete()
         }
@@ -93,7 +89,7 @@ internal class ICloudModuleFiles(
 
     fun prepareDownload() {
         initialize()
-        verifyModule(!Files.isSymbolicLink(partial.toPath()) && (!partial.exists() || regular(partial)))
+        verifyModule(!StorageFiles.symbolicLink(partial) && (!partial.exists() || regular(partial)))
         verifyModule(!remove.exists())
         cleanupFragments()
     }
@@ -140,10 +136,10 @@ internal class ICloudModuleFiles(
             if (mapped) return ModuleChange.Replace
             try {
                 verifyLibrary(next)
-                Files.move(next.toPath(), binary.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+                StorageFiles.move(next, binary)
             } catch (_: ModuleIntegrityFailure) {
                 // A different APK may have superseded a staged image.
-                Files.deleteIfExists(next.toPath())
+                StorageFiles.deleteIfExists(next)
             }
         }
         return ModuleChange.None
@@ -171,13 +167,13 @@ internal class ICloudModuleFiles(
         initialize()
         if (mapped) {
             replace(remove) { it.write(1) }
-            Files.deleteIfExists(next.toPath())
-            Files.deleteIfExists(partial.toPath())
+            StorageFiles.deleteIfExists(next)
+            StorageFiles.deleteIfExists(partial)
         } else deletePayload()
     }
 
     private fun deletePayload() {
         cleanupFragments()
-        for (entry in listOf(binary, next, partial, remove)) Files.deleteIfExists(entry.toPath())
+        for (entry in listOf(binary, next, partial, remove)) StorageFiles.deleteIfExists(entry)
     }
 }

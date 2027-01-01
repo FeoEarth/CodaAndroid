@@ -226,7 +226,7 @@ internal object MotionCoverPlaylist {
                     Decoder.SOFTWARE -> if (!softwareSafe(hevc, width, height)) return false
                     Decoder.HARDWARE -> Unit
                 }
-                if (format.containsKey(MediaFormat.KEY_COLOR_TRANSFER)) {
+                if (Build.VERSION.SDK_INT >= 24 && format.containsKey(MediaFormat.KEY_COLOR_TRANSFER)) {
                     when (format.getInteger(MediaFormat.KEY_COLOR_TRANSFER)) {
                         MediaFormat.COLOR_TRANSFER_ST2084, MediaFormat.COLOR_TRANSFER_HLG -> return false
                     }

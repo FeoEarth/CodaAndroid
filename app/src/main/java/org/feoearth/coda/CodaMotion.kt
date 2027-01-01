@@ -18,7 +18,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 
-internal val LocalReducedMotion = compositionLocalOf { !ValueAnimator.areAnimatorsEnabled() }
+internal fun animationsEnabled(resolver: android.content.ContentResolver): Boolean =
+    if (android.os.Build.VERSION.SDK_INT >= 26) ValueAnimator.areAnimatorsEnabled()
+    else Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
+
+internal val LocalReducedMotion = compositionLocalOf {
+    android.os.Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled()
+}
 
 internal object CodaMotion {
     @Composable
@@ -41,11 +47,11 @@ internal fun Modifier.codaPlacement(scope: LazyItemScope): Modifier =
 @Composable
 internal fun observeReducedMotion(): Boolean {
     val resolver = LocalContext.current.contentResolver
-    var reduced by remember { mutableStateOf(!ValueAnimator.areAnimatorsEnabled()) }
+    var reduced by remember { mutableStateOf(!animationsEnabled(resolver)) }
     DisposableEffect(resolver) {
         val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
             override fun onChange(selfChange: Boolean) {
-                reduced = !ValueAnimator.areAnimatorsEnabled()
+                reduced = !animationsEnabled(resolver)
             }
         }
         resolver.registerContentObserver(Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE), false, observer)

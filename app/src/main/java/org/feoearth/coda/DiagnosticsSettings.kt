@@ -38,7 +38,7 @@ internal fun logSize(bytes: Long): String = when {
     else -> String.format(Locale.ROOT, "%.2f MiB", bytes / (1024.0 * 1024.0))
 }
 
-private val LogMode.title get() = when (this) {
+internal val LogMode.title get() = when (this) {
     LogMode.OFF -> "关闭"
     LogMode.ERRORS -> "仅异常"
     LogMode.STANDARD -> "标准（默认）"
@@ -65,6 +65,7 @@ internal val LogModule.title get() = when (this) {
     LogModule.AUTO -> "Android Auto"
     LogModule.BLUETOOTH -> "蓝牙"
     LogModule.DEVICE -> "设备连接"
+    LogModule.TV -> "电视与互联"
     LogModule.PERFORMANCE -> "性能"
     LogModule.CRASH -> "崩溃与退出"
 }
@@ -76,12 +77,59 @@ internal fun DiagnosticsSettings(modifier: Modifier, inset: Dp, bottom: Dp, navi
     val config by CodaLogger.config.collectAsStateWithLifecycle()
     val ready by produceState(false) { CodaLogger.awaitReady(); value = true }
     val exporter = rememberLogExporter(LogFilter())
+    val tv = LocalTvEnvironment.current
+    val caps = rememberTvSettingsCapabilities()
+    val coordinator = remember { CodaApplication.currentOrNull()?.tvConnect }
+    val connectRuntime = coordinator?.state?.collectAsStateWithLifecycle()?.value
     var confirmClear by remember { mutableStateOf(false) }
     var clearing by remember { mutableStateOf(false) }
+    var showLanExport by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val notify = rememberCodaToast()
 
     SettingsList(modifier, inset, bottom) {
+        if (tv.active) {
+            item("tv-health") {
+                SettingsSection(
+                    "电视运行健康概览",
+                    footer = "电视端通常无系统文件选择器，推荐通过已配对的手机 Coda 或浏览器「电视管理 → 诊断日志」安全拉取脱敏诊断包（需电视端确认）。",
+                ) {
+                    SettingsLine(
+                        "运行形态与渲染档位",
+                        value = if (tv.lowEndTv) "轻量 TV" else "标准 TV",
+                        subtitle = "图形上限：${tv.glassCap?.title ?: "自动"} · 安全模式：${RuntimeSafety.mode.title}",
+                    )
+                    SettingsDivider()
+                    SettingsLine(
+                        "电视互联服务",
+                        value = when {
+                            connectRuntime == null || !connectRuntime.enabled -> "已关闭"
+                            connectRuntime.onlineDeviceIds.isNotEmpty() -> "在线 ${connectRuntime.onlineDeviceIds.size} 台"
+                            connectRuntime.running -> "等待连接"
+                            else -> "未就绪"
+                        },
+                        subtitle = connectRuntime?.takeIf { it.running }?.let { "端口 ${it.port} · 可从手机/浏览器查看与导出脱敏日志" }
+                            ?: "开启电视互联后即可免线导出诊断日志",
+                        kind = SettingsRowKind.Page,
+                    ) { showLanExport = true }
+                    SettingsDivider()
+                    SettingsLine(
+                        if (config.mode == LogMode.DETAILED) "已开启详细诊断（点击恢复标准）" else "一键开启 15 分钟详细诊断",
+                        icon = SettingsIcons.Diagnostics,
+                        accent = true,
+                        enabled = ready,
+                    ) {
+                        if (config.mode == LogMode.DETAILED) {
+                            CodaLogger.setMode(LogMode.STANDARD)
+                            notify("已恢复标准记录模式")
+                        } else {
+                            CodaLogger.setMode(LogMode.DETAILED, minutes = 15)
+                            notify("已开启详细诊断，15 分钟后自动恢复")
+                        }
+                    }
+                }
+            }
+        }
         item("recording") {
             SettingsSection("记录", footer = "日志脱敏后仅保存在本机，不会自动上传。关闭记录仍可查看和导出已有日志，不影响音乐平台的播放历史。") {
                 if (ready) RecordingPreferences(config) else SettingsLine("记录模式", "读取中…")
@@ -97,8 +145,27 @@ internal fun DiagnosticsSettings(modifier: Modifier, inset: Dp, bottom: Dp, navi
             }
         }
         item("export") {
-            SettingsSection(footer = "可在日志列表中按条件导出。文件将保存在你选择的位置，分享前请检查内容。") {
-                ExportLogLine(exporter, "导出全部日志", enabled = !clearing)
+            SettingsSection(
+                footer = if (tv.active) "ZIP 诊断包额外附带脱敏运行环境、网络摘要与播放性能快照。分享前请检查内容。"
+                else "可在日志列表中按条件导出。文件将保存在你选择的位置，分享前请检查内容。",
+            ) {
+                if (tv.active) {
+                    SettingsLine(
+                        "手机 / 浏览器局域网导出（推荐）",
+                        value = connectRuntime?.takeIf { it.running }?.let { "端口 ${it.port}" },
+                        subtitle = "扫码或在已配对的手机 Coda / 浏览器下载完整脱敏诊断包（需本机确认授权）",
+                        icon = TvIcons.Wifi,
+                        accent = true,
+                        enabled = coordinator != null,
+                        kind = SettingsRowKind.Page,
+                    ) { showLanExport = true }
+                    if (caps.canCreateDocument) {
+                        SettingsDivider(withIcon = true)
+                        ExportLogLine(exporter, "导出全部日志到本机目录", enabled = !clearing)
+                    }
+                } else {
+                    ExportLogLine(exporter, "导出全部日志", enabled = !clearing)
+                }
             }
         }
         item("storage") {
@@ -111,6 +178,9 @@ internal fun DiagnosticsSettings(modifier: Modifier, inset: Dp, bottom: Dp, navi
                     enabled = !clearing && !exporter.busy, accent = true) { confirmClear = true }
             }
         }
+    }
+    if (showLanExport && coordinator != null) {
+        TvConnectPairingDialog(coordinator = coordinator, onDismiss = { showLanExport = false })
     }
     if (confirmClear) LiquidGlassAlertDialog(
         onDismissRequest = { confirmClear = false }, title = "清除日志？",
@@ -202,6 +272,12 @@ internal val LogFormat.mime get() = when (this) {
     LogFormat.TXT -> "text/plain"
     LogFormat.JSONL -> "application/x-ndjson"
     LogFormat.ZIP -> "application/zip"
+}
+
+internal val LogFormat.extension get() = when (this) {
+    LogFormat.TXT -> "txt"
+    LogFormat.JSONL -> "jsonl"
+    LogFormat.ZIP -> "zip"
 }
 
 // A document picker can outlive the original composition. Never widen an interrupted
@@ -306,7 +382,7 @@ internal fun rememberLogCopy(): (String) -> Unit {
                 val result = runRequest {
                     val clipboard = checkNotNull(context.getSystemService(ClipboardManager::class.java))
                     val clip = ClipData.newPlainText("Coda 诊断", text)
-                    clip.description.extras = PersistableBundle().apply {
+                    if (android.os.Build.VERSION.SDK_INT >= 24) clip.description.extras = PersistableBundle().apply {
                         putBoolean("android.content.extra.IS_SENSITIVE", true)
                     }
                     clipboard.setPrimaryClip(clip)

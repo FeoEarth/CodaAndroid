@@ -63,7 +63,7 @@ internal object LyricRomanization {
      * transcription so a note boundary cannot break a contraction or reset a long vowel. */
     fun kana(text: String, offsets: IntArray?): String? {
         if (!containsKana(text) ||
-            text.codePoints().anyMatch { Character.UnicodeScript.of(it) == Character.UnicodeScript.HAN }) return null
+            text.indices.any { scriptName(text.codePointAt(it)) == "HAN" }) return null
         val input = katakana.replace(Normalizer.normalize(text, Normalizer.Form.NFKC)) {
             (it.value.single().code - 0x60).toChar().toString()
         }
@@ -169,7 +169,7 @@ internal object LyricReadings {
         for (match in clusters.findAll(text)) {
             val cp = text.codePointAt(match.range.first)
             if (Character.isLetterOrDigit(cp)) {
-                val current = Character.UnicodeScript.of(cp) == Character.UnicodeScript.LATIN
+                val current = scriptName(cp) == "LATIN"
                 if (!current || !latin) count++
                 latin = current
             } else if (cp != 39 && cp != 0x2019) latin = false

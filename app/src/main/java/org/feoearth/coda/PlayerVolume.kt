@@ -33,14 +33,21 @@ private fun AudioManager.mediaVolume(): MediaVolume {
 }
 
 @Composable
-internal fun PlayerVolume(thickness: Dp = 6.dp, sliderHeight: Dp = 30.dp, enabled: Boolean = true) {
+internal fun PlayerVolume(
+    thickness: Dp = 6.dp,
+    sliderHeight: Dp = 30.dp,
+    enabled: Boolean = true,
+    model: CodaModel? = null,
+) {
     val context = LocalContext.current
+    val route by CodaConnectRouter.state.collectAsState()
+    val remote = route.isRemote && model != null
     val audio = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     val stream = AudioManager.STREAM_MUSIC
-    val state = remember(audio) { PlayerSliderState() }
+    val state = remember(audio, remote) { PlayerSliderState() }
     var volume by remember(audio) { mutableStateOf(audio.mediaVolume()) }
     fun refresh() { volume = audio.mediaVolume() }
-    fun write(fraction: Float) {
+    fun writeLocal(fraction: Float) {
         val requested = volume.at(fraction)
         if (requested == volume.level) return
         try {
@@ -62,14 +69,29 @@ internal fun PlayerVolume(thickness: Dp = 6.dp, sliderHeight: Dp = 30.dp, enable
             state.clear()
         }
     }
+    val sliderFraction = if (remote) route.volume.coerceIn(0f, 1f) else volume.fraction
+    val sliderEnabled = if (remote) enabled && !route.volumeFixed && !route.isReconnecting else enabled && volume.adjustable
+    val sliderSteps = if (remote) 0 else (volume.maximum - volume.minimum - 1).coerceAtLeast(0)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Icon(PlayerIcons.Volume, null, Modifier.size(13.dp), tint = Color.White.copy(alpha = .60f))
         Box(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            PlayerSlider(state, volume.fraction, "媒体音量", thickness, enabled = enabled && volume.adjustable,
-                steps = (volume.maximum - volume.minimum - 1).coerceAtLeast(0), height = sliderHeight,
-                preview = ::write, cancel = ::refresh) {
-                write(it)
-                refresh()
+            PlayerSlider(
+                state,
+                sliderFraction,
+                if (remote) "电视音量" else "媒体音量",
+                thickness,
+                enabled = sliderEnabled,
+                steps = sliderSteps,
+                height = sliderHeight,
+                preview = { fraction -> if (remote) model?.setConnectVolume(fraction) else writeLocal(fraction) },
+                cancel = { if (!remote) refresh() },
+            ) { fraction ->
+                if (remote) {
+                    model?.setConnectVolume(fraction)
+                } else {
+                    writeLocal(fraction)
+                    refresh()
+                }
             }
         }
         Icon(PlayerIcons.Volume, null, Modifier.size(19.dp), tint = Color.White.copy(alpha = .65f))

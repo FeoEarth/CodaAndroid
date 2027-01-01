@@ -131,7 +131,7 @@ class PluginWebActivity : ComponentActivity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun open(request: PluginWebRequest, policy: PluginWebPolicy) {
-        if (!runCatching { WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) }.getOrDefault(false))
+        if (android.os.Build.VERSION.SDK_INT < 24 || !runCatching { WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) }.getOrDefault(false))
             throw PluginFailure("webview-unavailable", "当前 WebView 不支持独立登录窗口")
         val view = WebView(this)
         web = view

@@ -15,13 +15,27 @@ import androidx.compose.ui.res.stringResource
 internal fun SourceImportPanel(
     intake: PluginIntake, title: String, available: Boolean, openIndexes: (() -> Unit)? = null,
 ): Boolean {
+    val tv = LocalTvEnvironment.current.active
     var link by remember { mutableStateOf<String?>(null) }
+    var showQrImport by remember { mutableStateOf(false) }
+    val safUnavailable = if (tv) stringResource(R.string.tv_saf_unavailable) else "无法打开文件选择器"
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) intake.fromFiles(uris)
     }
     SettingsSection(title, footer = "支持 Coda 插件包、插件源 JSON 和 LX 脚本。按文件内容识别，每次最多 16 个文件。仅导入你信任的内容。") {
+        if (tv) {
+            SettingsLine(
+                title = stringResource(R.string.tv_lan_import_action),
+                subtitle = stringResource(R.string.tv_lan_import_subtitle),
+                icon = SettingsIcons.Devices,
+                enabled = available,
+                accent = true,
+                kind = SettingsRowKind.Page,
+            ) { showQrImport = true }
+            SettingsDivider(withIcon = true)
+        }
         SettingsLine(if (openIndexes == null) "从文件导入" else "从文件安装…", icon = SettingsIcons.FileAdd, enabled = available, accent = true) {
-            runWithRecoverableUiFailure("无法打开文件选择器", { picker.launch(arrayOf("*/*")) }) { intake.report = it }
+            runWithRecoverableUiFailure(safUnavailable, { picker.launch(arrayOf("*/*")) }) { intake.report = it }
         }
         SettingsDivider(withIcon = true)
         SettingsLine(if (openIndexes == null) "从链接导入" else "从网址安装…", icon = SettingsIcons.LinkAdd, enabled = available, accent = true) { link = "" }
@@ -43,10 +57,24 @@ internal fun SourceImportPanel(
             },
         ),
     ) {
-        LiquidDialogTextField(link.orEmpty(), { link = it.take(4096) }, label = "公网 HTTPS 地址", placeholder = "https://…")
+        LiquidDialogTextField(
+            value = link.orEmpty(),
+            onValueChange = { link = it.take(4096) },
+            label = "公网 HTTPS 地址",
+            placeholder = "https://…",
+            httpsOnlyQr = true,
+        )
         PluginNote(stringResource(R.string.simple_lx_link_note))
     }
-    return link != null || intake.progress != null || intake.report != null
+    if (showQrImport) {
+        TvQrCompanionDialog(
+            mode = TvLanCompanionMode.Import,
+            onDismiss = { showQrImport = false },
+            onFiles = { files -> intake.fromLocalFiles(files) },
+            onImportUrl = { url -> intake.fromUrl(url) },
+        )
+    }
+    return link != null || showQrImport || intake.progress != null || intake.report != null
 }
 
 @Composable

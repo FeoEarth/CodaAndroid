@@ -33,10 +33,8 @@ internal object CacheCoordinator {
     private const val PREF_ENABLE_AUDIO_CACHE = "enable-audio-cache"
     private const val PREF_AUTO_AUDIO_CACHE = "automatic-audio-cache"
     private const val PREF_AUDIO_CACHE_MB = "audio-cache-megabytes"
-    private val lyricCaches = FastLruCache<String, LyricCache>(2)
 
-    private fun lyricCache(context: Context): LyricCache =
-        lyricCaches.getOrPut(context.filesDir.absolutePath) { LyricCache(File(context.filesDir, "lyrics")) }
+    private fun lyricCache(context: Context): LyricCache = LyricCache.obtain(context)
 
     fun isAudioCacheEnabled(context: Context): Boolean =
         Library(context).preferences.getBoolean(PREF_ENABLE_AUDIO_CACHE, true)
@@ -86,10 +84,10 @@ internal object CacheCoordinator {
      * Enforces global cache caps across all evictable caches (Media3 + Qishui audio,
      * online lyric matches, and stale temp files) without touching downloaded assets.
      */
-    fun enforceGlobalLimits(context: Context) {
+    fun enforceGlobalLimits(context: Context, reconcileOffline: Boolean = true) {
         runCatching { applyAudioCacheLimit(context) }
-        runCatching { OfflineMetadataStore.obtain(context).cleanupTempFiles() }
-        runCatching { clearTemporaryCache(context) }
+        if (reconcileOffline) runCatching { OfflineMetadataStore.obtain(context).cleanupTempFiles() }
+        runCatching { clearTemporaryCache(context, reconcileOffline = reconcileOffline) }
     }
 
     fun measureUsage(context: Context): StorageUsageSnapshot {
@@ -144,9 +142,16 @@ internal object CacheCoordinator {
         lyricCache(context).clearOnlineMatches()
     }
 
-    fun clearTemporaryCache(context: Context) {
+    fun clearTemporaryCache(context: Context, reconcileOffline: Boolean = true) {
         CodaLogger.event(LogModule.CACHE, "temporary.clear")
-        val protectedDirs = setOf("official-audio", "qishui-audio", "image_cache", MotionCovers.DIRECTORY)
+        val protectedDirs = setOf(
+            "official-audio",
+            "qishui-audio",
+            "image_cache",
+            MotionCovers.DIRECTORY,
+            "amll",
+            "home-scenes",
+        )
         val cutoff = System.currentTimeMillis() - 600_000L
         context.cacheDir.listFiles().orEmpty().forEach { entry ->
             if (entry.name in protectedDirs) return@forEach
@@ -159,17 +164,20 @@ internal object CacheCoordinator {
                 }
             }
         }
-        val activeSnapshot = DownloadManager.obtainOrNull()?.activeTaskSnapshot()
-        if (activeSnapshot != null) {
-            OfflineStore.obtain(context).reconcileAndCleanupResiduals(activeSnapshot.first, activeSnapshot.second)
-        } else {
-            OfflineMetadataStore.obtain(context).cleanupTempFiles()
+        if (reconcileOffline) {
+            val activeSnapshot = DownloadManager.obtainOrNull()?.activeTaskSnapshot()
+            if (activeSnapshot != null) {
+                OfflineStore.obtain(context).reconcileAndCleanupResiduals(activeSnapshot.first, activeSnapshot.second)
+            } else {
+                OfflineMetadataStore.obtain(context).cleanupTempFiles()
+            }
         }
     }
 
     private fun allocatableBytes(context: Context, directory: File): Long {
         directory.mkdirs()
         runCatching {
+            if (android.os.Build.VERSION.SDK_INT < 26) return@runCatching null
             val storage = context.getSystemService(StorageManager::class.java) ?: return@runCatching null
             val uuid = storage.getUuidForPath(directory)
             storage.getAllocatableBytes(uuid)
@@ -186,7 +194,7 @@ internal object CacheCoordinator {
     private fun packageStorageBytes(context: Context): Long? = try {
         // API 26+ supplies the package's volume directly. Enumerating mounted volumes can
         // fail when the system cannot provide a volume list. Keep the file totals in that case.
-        context.applicationInfo.storageUuid?.let { volume ->
+        if (android.os.Build.VERSION.SDK_INT < 26) null else context.applicationInfo.storageUuid?.let { volume ->
             val stats = context.getSystemService(StorageStatsManager::class.java)
                 .queryStatsForPackage(volume, context.packageName, Process.myUserHandle())
             (stats.appBytes + stats.dataBytes).takeIf { it > 0L }

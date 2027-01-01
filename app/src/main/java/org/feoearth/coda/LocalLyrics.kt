@@ -41,7 +41,7 @@ internal class LocalLyrics(private val context: Context) {
                 decodeText(lyrics, "", duration).clipLocalLyrics(clip).takeIf(LyricDocument::hasContent)?.let { put(LyricSource.Embedded, it) }
             }
             val filename = enriched.localFilename ?: displayName(uri)
-            val tree = if (DocumentsContract.isTreeUri(uri)) uri else null
+            val tree = if (androidx.core.provider.DocumentsContractCompat.isTreeUri(uri)) uri else null
             var searched = false
             fun lookup(folder: Uri?) = runCatching {
                 sidecar(uri, filename, folder) { searched = true }

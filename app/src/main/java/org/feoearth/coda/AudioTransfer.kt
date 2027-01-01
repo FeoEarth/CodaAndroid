@@ -80,6 +80,12 @@ internal class AudioTransfer(
         downloadDetailed { progress(it.percent) }
     }
 
+    private data class ReceiveOutcome(
+        val state: TransferResumeState?,
+        val inlineSha256: String? = null,
+        val inlineMd5: String? = null,
+    )
+
     suspend fun downloadDetailed(onProgress: suspend (TransferProgress) -> Unit): TransferResult {
         val expected = resource.bytes
         val expectedMd5 = resource.md5?.trim()?.takeIf(String::isNotEmpty)
@@ -105,8 +111,13 @@ internal class AudioTransfer(
         }
 
         val effectiveExpected = expected.takeIf { it > 0L } ?: state?.expectedBytes ?: 0L
+        var inlineSha256: String? = null
+        var inlineMd5: String? = null
         if (effectiveExpected <= 0L || partial.length() < effectiveExpected) {
-            state = receiveWithRecovery(state, onProgress)
+            val outcome = receiveWithRecovery(state, computeMd5 = expectedMd5 != null, onProgress = onProgress)
+            state = outcome.state
+            inlineSha256 = outcome.inlineSha256
+            inlineMd5 = outcome.inlineMd5
         }
 
         val finalSize = partial.length()
@@ -115,7 +126,11 @@ internal class AudioTransfer(
             throw InvalidAudioTransfer("下载文件长度校验失败")
         }
 
-        val (sha256, computedMd5) = computeHashes(partial, computeMd5 = expectedMd5 != null)
+        val (sha256, computedMd5) = if (inlineSha256 != null && (expectedMd5 == null || inlineMd5 != null)) {
+            inlineSha256 to inlineMd5
+        } else {
+            computeHashes(partial, computeMd5 = expectedMd5 != null)
+        }
         if (expectedMd5 != null && !computedMd5.equals(expectedMd5, ignoreCase = true)) {
             throw InvalidAudioTransfer("音频 MD5 校验失败")
         }
@@ -127,21 +142,23 @@ internal class AudioTransfer(
 
     private suspend fun receiveWithRecovery(
         initialState: TransferResumeState?,
+        computeMd5: Boolean,
         onProgress: suspend (TransferProgress) -> Unit,
-    ): TransferResumeState? {
+    ): ReceiveOutcome {
         return try {
-            receive(initialState, onProgress)
+            receive(initialState, computeMd5, onProgress)
         } catch (changed: ChangedResourceException) {
             // Remote representation changed or 416 occurred during resume: cleanly restart from byte 0 once
             resetPartial()
-            receive(null, onProgress)
+            receive(null, computeMd5, onProgress)
         }
     }
 
     private suspend fun receive(
         existingState: TransferResumeState?,
+        computeMd5: Boolean,
         onProgress: suspend (TransferProgress) -> Unit,
-    ): TransferResumeState? {
+    ): ReceiveOutcome {
         val offset = if (partial.isFile) partial.length() else 0L
         val expected = resource.bytes
         val remainingNeeded = if (expected > 0L) (expected - offset).coerceAtLeast(0L) else 0L
@@ -163,7 +180,9 @@ internal class AudioTransfer(
                     (expected <= 0L || expected == rangeTotal) &&
                     (existingState == null || existingState.fingerprint == resourceFingerprint)
                 ) {
-                    return existingState ?: TransferResumeState(resourceFingerprint, rangeTotal, responseEtag, responseLastModified, responseContentType)
+                    return ReceiveOutcome(
+                        existingState ?: TransferResumeState(resourceFingerprint, rangeTotal, responseEtag, responseLastModified, responseContentType),
+                    )
                 }
                 throw ChangedResourceException("断点位置与远端文件大小不匹配（HTTP 416）")
             }
@@ -220,6 +239,8 @@ internal class AudioTransfer(
             )
             saveResumeState(updatedState)
 
+            val shaDigest = if (start == 0L) MessageDigest.getInstance("SHA-256") else null
+            val md5Digest = if (start == 0L && computeMd5) MessageDigest.getInstance("MD5") else null
             var downloaded = start
             var lastReportMs = System.nanoTime() / 1_000_000L
             var lastReportBytes = start
@@ -235,6 +256,8 @@ internal class AudioTransfer(
                         downloaded += count
                         if (totalExpected > 0L && downloaded > totalExpected) throw InvalidAudioTransfer()
                         if (downloaded > MAX_DOWNLOAD_BYTES) throw InvalidAudioTransfer("下载音频超出大小限制")
+                        shaDigest?.update(buffer, 0, count)
+                        md5Digest?.update(buffer, 0, count)
                         output.write(buffer, 0, count)
                         val nowMs = System.nanoTime() / 1_000_000L
                         val elapsedMs = nowMs - lastReportMs
@@ -253,7 +276,11 @@ internal class AudioTransfer(
                 }
             }
             if (totalExpected > 0L && downloaded != totalExpected) throw IOException("音频传输中断")
-            return updatedState.copy(expectedBytes = if (totalExpected > 0L) totalExpected else downloaded)
+            return ReceiveOutcome(
+                state = updatedState.copy(expectedBytes = if (totalExpected > 0L) totalExpected else downloaded),
+                inlineSha256 = shaDigest?.let { Hex.lower(it.digest()) },
+                inlineMd5 = md5Digest?.let { Hex.lower(it.digest()) },
+            )
         } finally {
             connection.disconnect()
         }

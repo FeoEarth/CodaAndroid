@@ -41,10 +41,10 @@ android {
     ndkVersion = "27.2.12479018"
     defaultConfig {
         applicationId = "org.feoearth.coda"
-        minSdk = 26
+        minSdk = 23
         targetSdk = 35
-        versionCode = 21
-        versionName = "0.1.8-beta.4"
+        versionCode = 22
+        versionName = "0.1.8-beta.5"
         buildConfigField("String", "COMMIT", "\"$diagnosticCommit\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
@@ -106,6 +106,7 @@ android {
         unitTests.isIncludeAndroidResources = true
     }
     compileOptions {
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
     }
@@ -173,6 +174,8 @@ tasks.matching {
 }
 
 dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
+    implementation("net.sourceforge.streamsupport:android-retrofuture:1.7.4")
     implementation(platform("androidx.compose:compose-bom:2025.11.01"))
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.window:window:1.4.0")
@@ -197,14 +200,18 @@ dependencies {
     implementation("androidx.documentfile:documentfile:1.0.1")
     implementation("androidx.webkit:webkit:1.14.0")
     implementation("androidx.browser:browser:1.9.0")
-    implementation("com.squareup.okhttp3:okhttp:4.12.1")
+    implementation(platform("com.squareup.okhttp3:okhttp-bom:4.12.1"))
+    implementation("com.squareup.okhttp3:okhttp")
+    implementation("com.squareup.okhttp3:okhttp-tls")
     // HTTP/1 framing for explicitly authorized source sockets only. Android cleartext stays off.
     implementation("org.apache.httpcomponents.core5:httpcore5:5.4.4")
     implementation("org.bouncycastle:bcprov-jdk18on:1.87")
     testImplementation("androidx.media:media:1.8.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("com.vaadin.external.google:android-json:0.0.20131108.vaadin1")
-    testImplementation("org.robolectric:robolectric:4.18.1")
+    // 4.18 dropped Marshmallow. Keep the current runner for the main suite.
+    val robolectric = if (providers.gradleProperty("coda.testMarshmallow").orNull == "true") "4.16.1" else "4.18.1"
+    testImplementation("org.robolectric:robolectric:$robolectric")
     androidTestImplementation("androidx.test:runner:1.7.0")
 }
 

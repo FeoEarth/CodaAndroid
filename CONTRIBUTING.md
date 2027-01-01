@@ -33,6 +33,20 @@ Debug APK 位于 `app/build/outputs/apk/debug/`，使用 Android 本机调试签
 ./gradlew :app:lintDebug :app:testDebugUnitTest :app:testOptimizedUnitTest
 ```
 
+普通测试覆盖 Android 7 及以上。检查 Android 6 兼容性时，请单独运行支持 API 23 的 Robolectric 版本。核对 LX 上报时可只运行下面的第二条命令。
+
+```bash
+./gradlew -Pcoda.testMarshmallow=true :app:testDebugUnitTest --tests '*LegacyPlatformTest'
+./gradlew :app:testDebugUnitTest --tests '*PluginLifecycleTest.lxPlayback*'
+```
+
+网页登录测试使用 Node.js 内置测试框架。电视遥控测试另需 Playwright 与 Chromium。设置 `CHROMIUM_PATH` 可指定本机浏览器。
+
+```bash
+node --test tools/test-login-page.cjs
+node --test tools/test-tv-companion.cjs
+```
+
 ### 优化构建
 
 `./gradlew :app:assembleOptimized` 启用代码和资源压缩，使用独立签名。请在本机的 `~/.gradle/gradle.properties` 设置 `coda.optimized.storeFile`、`coda.optimized.storePassword`、`coda.optimized.keyAlias` 和证书指纹 `coda.optimized.sha256`。密钥密码与密钥库密码不同时另设 `coda.optimized.keyPassword`。请勿把凭证提交到仓库。

@@ -33,7 +33,7 @@ internal fun LocalLibraryShelves(shelf: LocalShelf, scroll: ScrollState, select:
             val ink by animateColorAsState(if (active) colors.primary else colors.onSurfaceVariant,
                 CodaMotion.fade(), label = "Shelf label")
             val progress by animateFloatAsState(if (active) 1f else 0f, CodaMotion.fade(), label = "Shelf underline")
-            Box(Modifier.selectable(active, role = Role.Tab) { select(option) }
+            Box(Modifier.tvControlOutline().selectable(active, role = Role.Tab) { select(option) }
                 .sizeIn(minWidth = 48.dp, minHeight = 48.dp).padding(horizontal = 10.dp),
                 contentAlignment = Alignment.Center) {
                 Text(stringResource(option.label), Modifier.drawBehind {

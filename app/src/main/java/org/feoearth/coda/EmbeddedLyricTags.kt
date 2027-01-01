@@ -4,7 +4,7 @@ package org.feoearth.coda
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.nio.channels.SeekableByteChannel
+import java.nio.channels.FileChannel
 import java.nio.charset.Charset
 import java.util.Locale
 
@@ -186,7 +186,7 @@ internal data class EmbeddedLyricTags(
             return EmbeddedLyricTags(tags["SYNCEDLYRICS"] ?: tags["LYRICS"] ?: tags["UNSYNCEDLYRICS"], tags["ISRC"], fields(tags))
         }
 
-        fun readMp4(channel: SeekableByteChannel): EmbeddedLyricTags {
+        fun readMp4(channel: FileChannel): EmbeddedLyricTags {
             val header = ByteBuffer.allocate(8)
             fun read(position: Long, target: ByteBuffer): Boolean {
                 channel.position(position)

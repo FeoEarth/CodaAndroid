@@ -11,8 +11,9 @@
 
 <p align="center">
   <strong><a href="https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.7/Coda-Android-v0.1.7-15.apk">下载 0.1.7 正式版 APK（构建 15）</a></strong>
-  · <a href="https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.8-beta.4/Coda-Android-v0.1.8-beta.4-21.apk">试用 0.1.8 Beta 4（构建 21）</a>
+  · <a href="https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.8-beta.5/Coda-Android-v0.1.8-beta.5-22.apk">试用 0.1.8 Beta 5（构建 22）</a>
   · <a href="https://github.com/FeoEarth/CodaAndroid/releases">全部版本</a>
+  · <a href="CHANGELOG.md">更新日志</a>
   · <a href="PRIVACY.md">隐私说明</a>
   · <a href="NOTICE.md">版权与许可</a>
   · <a href="https://github.com/FeoEarth/CodaAndroid/issues/new/choose">反馈问题</a>
@@ -20,10 +21,15 @@
 
 ## 安装与升级
 
-支持 **Android 8.0 及以上**，推荐 Android 13 及以上。手机和平板使用同一个 APK，包含 arm64-v8a、armeabi-v7a、x86 和 x86_64 四种架构。
+| 版本 | 系统要求 | 适用场景 |
+| --- | --- | --- |
+| [0.1.7 正式版](https://github.com/FeoEarth/CodaAndroid/releases/tag/v0.1.7) · 构建 15 | Android 8.0 及以上 | 日常使用，首次安装推荐 |
+| [0.1.8 Beta 5](https://github.com/FeoEarth/CodaAndroid/releases/tag/v0.1.8-beta.5) · 构建 22 | Android 6.0 及以上 | 需要 LX 听歌记录、电视遥控或 Android 6–7 支持 |
 
-- **首次安装**　建议选择正式版。下载 APK 后打开文件，按系统提示安装。播放本地音乐无需账号或插件。
-- **试用 Beta**　Beta 版与正式版使用相同的包名和签名，会覆盖已安装的正式版。建议先备份数据。Android 通常无法直接降级回构建 15，卸载会清除应用数据。
+两版均提供通用 APK，包含 arm64-v8a、armeabi-v7a、x86 和 x86_64。下载后打开 APK，按系统提示安装。播放本地音乐无需账号或插件。
+
+- **试用 Beta**　Beta 5 与正式版使用相同的包名和签名，可直接覆盖安装构建 21 及更早的同签名版本。请先备份数据。Android 通常不允许直接降级，卸载会清除应用数据。
+- **旧系统登录**　Android 6.0 或缺少隔离功能的 WebView 无法打开插件的独立登录页。可选用插件支持的扫码等其他登录方式。
 - **获取更新**　在「设置 → 关于」中检查更新或关闭启动检查。应用只提示构建号更高的正式版。如需后续 Beta，请手动查看[预发行版本](https://github.com/FeoEarth/CodaAndroid/releases)。
 
 <details>
@@ -38,16 +44,19 @@
 | [0.1.8 Beta 2](https://github.com/FeoEarth/CodaAndroid/releases/tag/v0.1.8-beta.2) | 19 | [源码 ZIP](https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.8-beta.2/Coda-Android-v0.1.8-beta.2-19-source.zip) | [SHA256SUMS](https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.8-beta.2/SHA256SUMS) |
 | [0.1.8 Beta 3](https://github.com/FeoEarth/CodaAndroid/releases/tag/v0.1.8-beta.3) | 20 | [源码 ZIP](https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.8-beta.3/Coda-Android-v0.1.8-beta.3-20-source.zip) | [SHA256SUMS](https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.8-beta.3/SHA256SUMS) |
 | [0.1.8 Beta 4](https://github.com/FeoEarth/CodaAndroid/releases/tag/v0.1.8-beta.4) | 21 | [源码 ZIP](https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.8-beta.4/Coda-Android-v0.1.8-beta.4-21-source.zip) | [SHA256SUMS](https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.8-beta.4/SHA256SUMS) |
+| [0.1.8 Beta 5](https://github.com/FeoEarth/CodaAndroid/releases/tag/v0.1.8-beta.5) | 22 | [源码 ZIP](https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.8-beta.5/Coda-Android-v0.1.8-beta.5-22-source.zip) | [SHA256SUMS](https://github.com/FeoEarth/CodaAndroid/releases/download/v0.1.8-beta.5/SHA256SUMS) |
 
 将三个文件保存到同一目录。在 Linux 运行 `sha256sum -c SHA256SUMS`，在 macOS 运行 `shasum -a 256 -c SHA256SUMS`。在 Windows PowerShell 运行 `Get-FileHash -Path *.apk, *-source.zip -Algorithm SHA256`，将输出与校验文件比对。只下载 APK 时，可单独比对发布说明中的 SHA-256。校验不符时请勿安装。
 
 </details>
 
-## 0.1.8 Beta 4 的变化
+## 0.1.8 Beta 5 的变化
 
-- **TLS 与依赖安全加固**　升级 OkHttp 至 4.12.1，并在音源直连 TLS 握手与 LRCLIB 歌词请求中统一应用受影响 eMudhra（emSign）中间证书拦截（CVE-2026-111943），不依赖 Google Play 服务；同步升级 Bouncy Castle 至 1.87、Apache HttpCore5 至 5.4.4。
-- **内置 QuickJS 安全补丁**　在内置 QuickJS 2026-06-04 上回移植 7 项上游安全与中断稳定性修复，涵盖 OOM 错误栈引用、Atomics 越界泄漏、字节码整数溢出、深层绑定/迭代器栈溢出保护以及高耗时数组方法中断轮询。
-- **四段版本号支持**　应用内更新检查与发行校验开始支持 `x.y.z.p` 格式版本号，便于后续在不改动上游基准版本号的前提下发布维护补丁。
+- **LX 听歌记录**　用 LX 播放网易云歌曲时，Coda 会在获得授权后按网易云原曲 ID 上报。跨平台匹配到的音频也按原曲归属处理。详见 [#8](https://github.com/FeoEarth/CodaAndroid/issues/8)。
+- **Android TV 与 Google TV**　可用遥控器浏览曲库、点歌和查看全屏歌词。手机 Coda 支持接续播放，手机浏览器可用作触控板或指针。
+- **播放与存储**　多个请求等待同一 LX 音源时优先处理播放请求。减少离线索引、收藏和最近播放的重复写入。
+
+[完整更新日志与历史版本](CHANGELOG.md)
 
 ## 快速上手
 
@@ -60,6 +69,12 @@
 3. 如需访问个人歌单，在「添加平台账号」中选择对应平台，按提示登录。启用平台后，本地音乐和播放队列仍会保留。
 
 如果使用 LX 音源脚本，请在「自定义源管理」中导入，并单独设置[联网权限](docs/plugin-network.md)。
+
+**在电视上播放（Beta 5）**　手机和电视均安装 Beta 5 APK。Android TV 和 Google TV 会自动进入电视界面。若未识别，可在「设置 → 通用 → 界面模式」选择「TV 模式」。
+
+1. 让手机和电视接入同一可信局域网，在电视上打开「连接手机与浏览器」。
+2. 在手机 Coda 中进入「设置 → 设备与连接 → 电视互联与遥控」，选择电视并输入六位配对码。选择「在电视上继续播放」即可切换设备。也可直接用[手机浏览器扫码遥控](DEVICE-INTEGRATION.md#用手机浏览器控制电视)。
+3. 在电视上确认插件安装、权限变更或账号同步。电视模式默认开启局域网互联，可在「设置 → 电视显示与遥控」关闭互联或移除已配对的设备。
 
 ## 功能一览
 
@@ -92,6 +107,12 @@
 - **自动** 根据已授予的权限和期望音质选择来源。跨平台匹配还需开启相应设置。
 - **官方** 使用当前平台插件提供的资源。此名称不代表平台认证。
 - **自定义** 使用 LX 脚本或支持外部歌曲的音源插件。
+
+### 用 LX 播放后，怎样查看平台听歌记录？
+
+请使用 Beta 5 或更高版本。登录原曲所属的平台，在该插件的权限中开启「上报听歌记录」。例如，播放网易云歌单里的歌曲时，应给网易云插件授权。试听、本地文件、离线播放和时长不匹配的音频均不会上报。
+
+如平台记录未更新，可在插件的「运行诊断」查看 `reports@1.reportPlayback`。调用成功表示插件收到了播放事件，平台是否计入记录仍取决于插件和平台规则。详见[隐私说明](PRIVACY.md)。
 
 ### 遇到闪退或播放异常怎么办？
 

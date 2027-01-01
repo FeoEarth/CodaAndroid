@@ -56,6 +56,7 @@ internal class PlaybackQueueControls(
         edit("select") { putString("slot", id) }
     }
     fun remove(id: String) { edit("remove") { putString("slot", id) } }
+    fun clearUpcoming() { edit("clear-upcoming") {} }
     fun dropProvider(provider: MusicProvider) { edit("drop-provider") { putString("provider", provider.name) } }
     fun retry(resourceId: String) { edit("retry") { putString("resource", resourceId) } }
 

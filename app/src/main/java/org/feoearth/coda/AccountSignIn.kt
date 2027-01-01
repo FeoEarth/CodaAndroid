@@ -6,8 +6,10 @@ import android.graphics.BitmapFactory
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -43,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.FilterQuality
@@ -95,10 +98,15 @@ internal fun AccountSignInDialog(model: CodaModel, provider: MusicProvider, addO
         dismissOnBackPress = !saving, dismissOnClickOutside = false)) {
         // Keep one window while the content resizes. Only the glass panel changes bounds.
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Spacer(Modifier.matchParentSize().clickable(
-                interactionSource = remember { MutableInteractionSource() }, indication = null,
-                enabled = !saving, onClickLabel = stringResource(R.string.login_close), onClick = close,
-            ))
+            Spacer(
+                Modifier
+                    .matchParentSize()
+                    .focusProperties { canFocus = false }
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() }, indication = null,
+                        enabled = !saving, onClickLabel = stringResource(R.string.login_close), onClick = close,
+                    ),
+            )
             CompatibleGlassSurface(Modifier.windowInsetsPadding(WindowInsets.codaSystemArea)
                 .padding(horizontal = 12.dp, vertical = 8.dp).widthIn(max = 480.dp).fillMaxWidth(),
                 shape = ContinuousGlassShape(24.dp), role = GlassRole.LoginPanel, blocksTouches = true,
@@ -130,13 +138,14 @@ internal fun AccountSignInContent(
     }
     val saving by remember(model, provider) { derivedStateOf { model.signInSaving(provider) } }
     val adjustable = enabled && !saving
+    val tv = LocalTvEnvironment.current.active
     val focus = LocalFocusManager.current
     BoxWithConstraints(modifier, propagateMinConstraints = true) {
         val compact = maxHeight < 310.dp
-        val frameSize = (maxHeight * .4f).coerceIn(160.dp, 208.dp)
+        val frameSize = if (tv) (maxHeight * .45f).coerceIn(200.dp, 252.dp) else (maxHeight * .4f).coerceIn(160.dp, 208.dp)
         val viewport = rememberScrollState()
         val resize = if (LocalReducedMotion.current) Modifier else Modifier.animateContentSize()
-        Column(Modifier.widthIn(max = 480.dp).fillMaxWidth().padding(horizontal = 16.dp),
+        Column(Modifier.widthIn(max = if (tv) 540.dp else 480.dp).fillMaxWidth().padding(horizontal = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally) {
             val title = stringResource(if (addOnly) R.string.login_add_account else R.string.login_onboarding)
             if (!compact) AccountLoginHeader(title, adjustable, onCancel)
@@ -152,7 +161,7 @@ internal fun AccountSignInContent(
                     }
                     if (providers.isNotEmpty()) {
                         LoginChoices(providers.map { it.shortLabel }, providers.indexOf(provider), adjustable, providers) {
-                            focus.clearFocus()
+                            if (!tv) focus.clearFocus()
                             model.cancelAccountSignIn(provider, adding = addOnly)
                             onProvider(providers[it])
                         }
@@ -172,13 +181,14 @@ internal fun AccountSignInContent(
                         }
                         return@loginBody
                     }
-                    var method by rememberSaveable(provider, methods) { mutableStateOf(methods.first()) }
-                    val active = method.takeIf { it in methods } ?: methods.first()
+                    val defaultMethod = if (tv && PluginLoginMethod.QR in methods) PluginLoginMethod.QR else methods.first()
+                    var method by rememberSaveable(provider, methods) { mutableStateOf(defaultMethod) }
+                    val active = method.takeIf { it in methods } ?: defaultMethod
                     LaunchedEffect(provider, active) { viewport.scrollTo(0) }
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                         if (methods.size > 1) {
                             LoginChoices(methods.map { loginMethodLabel(it) }, methods.indexOf(active), adjustable) {
-                                focus.clearFocus()
+                                if (!tv) focus.clearFocus()
                                 model.cancelAccountSignIn(provider, adding = addOnly)
                                 method = methods[it]
                             }
@@ -192,11 +202,23 @@ internal fun AccountSignInContent(
                                     LoginRecovery(provider, SettingsPage.PluginPermissions, onCancel)
                                 } else if (active == PluginLoginMethod.QR) {
                                     QrLoginOptions(model, script, revision, enabled, addOnly, adjustable, frameSize, onCancel)
-                                } else if (enabled) PluginSignInForm(script, active, adjustable, onCancel,
-                                    model.signIns, revision) {
-                                    model.completePluginLogin(provider, it, addOnly)
+                                } else if (enabled) {
+                                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                                        if (tv && active == PluginLoginMethod.Web) {
+                                            SignInNote(stringResource(R.string.tv_web_login_hint))
+                                            Spacer(Modifier.height(8.dp))
+                                        }
+                                        PluginSignInForm(script, active, adjustable, onCancel,
+                                            model.signIns, revision) {
+                                            model.completePluginLogin(provider, it, addOnly)
+                                        }
+                                    }
                                 }
                             }
+                        }
+                        if (tv) {
+                            Spacer(Modifier.height(10.dp))
+                            SignInNote("也可在手机 Coda 遥控页或浏览器 TV 管理页直接扫码、短信登录或一键同步账号。")
                         }
                     }
                 } else {
@@ -239,6 +261,7 @@ internal fun LoginChoices(
     val state = rememberLazyListState(initialFirstVisibleItemIndex = selected.coerceAtLeast(0))
     val reduced = LocalReducedMotion.current
     val colors = MaterialTheme.colorScheme
+    val tv = LocalTvEnvironment.current.active
     LaunchedEffect(selected, labels) {
         if (selected >= 0 && state.layoutInfo.visibleItemsInfo.none {
                 it.index == selected && it.offset >= 0 && it.offset + it.size <= state.layoutInfo.viewportEndOffset
@@ -258,6 +281,8 @@ internal fun LoginChoices(
             itemsIndexed(labels, key = { index, _ -> providers?.get(index)?.sourceId ?: index }) { index, label ->
                 val provider = providers?.get(index)
                 val active = selected == index
+                val interaction = remember { MutableInteractionSource() }
+                val focused by interaction.collectIsFocusedAsState()
                 val ink by animateColorAsState(if (active) colors.onSurface else colors.onSurfaceVariant,
                     CodaMotion.fade(), label = "Login selection")
                 val fill by animateColorAsState(colors.primary.copy(alpha = if (active) .12f else 0f),
@@ -265,8 +290,11 @@ internal fun LoginChoices(
                 val bounds = if (provider == null) Modifier.widthIn(min = cell, max = maxOf(cell, rowWidth))
                     else Modifier.width(cell)
                 val shape = ContinuousGlassShape(13.dp)
-                Column(bounds.clip(shape).background(fill)
-                    .selectable(active, enabled = enabled, role = Role.Tab) { if (!active) select(index) }
+                val focusBorder = if (tv && focused) {
+                    Modifier.border(2.dp, colors.primary, shape)
+                } else Modifier
+                Column(bounds.clip(shape).background(fill).then(focusBorder)
+                    .selectable(active, interactionSource = interaction, indication = pressIndication(PressFeedback.Segment, colors.onSurface), enabled = enabled, role = Role.Tab) { if (!active) select(index) }
                     .semantics { if (provider != null) contentDescription = provider.label }
                     .heightIn(min = 48.dp).padding(horizontal = 4.dp, vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -453,7 +481,7 @@ private fun SignInNote(text: String, color: Color = MaterialTheme.colorScheme.on
 }
 
 @Composable
-private fun rememberLoginQr(url: String?, bytes: ByteArray?): Result<ImageBitmap>? {
+internal fun rememberLoginQr(url: String?, bytes: ByteArray?): Result<ImageBitmap>? {
     if (url == null && bytes == null) return null
     return key(url, bytes) {
         val decoded by produceState<Result<ImageBitmap>?>(null) {

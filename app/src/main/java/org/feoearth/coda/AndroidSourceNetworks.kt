@@ -33,7 +33,7 @@ internal object AndroidSourceNetworks {
         // Keep the callback in the app process, never in either isolated JS service.
         try {
             manager = cm
-            cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+            cm.observeNetworkChanges(object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) = routes.refresh()
                 override fun onLost(network: Network) = routes.refresh()
                 override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) = routes.refresh()

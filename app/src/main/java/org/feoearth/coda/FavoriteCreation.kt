@@ -92,7 +92,7 @@ internal fun FavoriteEditor(
         Text("在${draft.provider?.label ?: "本地"}新建歌单", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         Row(verticalAlignment = Alignment.CenterVertically) {
             BasicTextField(draft.title, { draft.title = it.take(limit) },
-                Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = "歌单名称" },
+                Modifier.weight(1f).focusRequester(focus).tvFieldNavigation().tvControlOutline().semantics { contentDescription = "歌单名称" },
                 textStyle = LocalTextStyle.current.copy(color = colors.onSurface, fontSize = 16.sp),
                 cursorBrush = SolidColor(colors.primary), enabled = !working, singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),

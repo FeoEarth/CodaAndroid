@@ -9,8 +9,6 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 
 /** Short lists, including the three local fallback modes, form a single horizontal shelf. */
 internal fun sceneRowCount(count: Int) = if (count <= 3) 1 else 4
@@ -95,7 +93,7 @@ internal class HomeSceneCache(private val directory: File) {
             val temp = File.createTempFile("scene", ".part", directory)
             try {
                 temp.writeBytes(bytes)
-                Files.move(temp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+                StorageFiles.move(temp, file)
             } finally {
                 temp.delete()
             }

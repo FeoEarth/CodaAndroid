@@ -38,13 +38,68 @@ import kotlin.math.sin
 
 @Composable
 internal fun NowPlayingQualityControl(
-    model: CodaModel, expanded: Boolean, onExpanded: (Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
+    model: CodaModel, expanded: Boolean, onExpanded: (Boolean) -> Unit, modifier: Modifier = Modifier,
+    enabled: Boolean = true, active: Boolean = true,
 ) {
     val track = model.current ?: return
+    val route by CodaConnectRouter.state.collectAsState()
+    if (route.phase != CodaConnectPhase.Local) {
+        if (expanded) LaunchedEffect(Unit) { onExpanded(false) }
+        val statusText = when (route.phase) {
+            CodaConnectPhase.Switching -> route.switchingLabel
+            CodaConnectPhase.Reconnecting -> "重连中…"
+            CodaConnectPhase.Remote -> route.qualityLabel.ifBlank { "电视播放" }
+            CodaConnectPhase.Local -> ""
+        }
+        val loading = route.isSwitching || route.isReconnecting
+        val tint = Color.White.copy(alpha = .87f)
+        Box(modifier, contentAlignment = Alignment.Center) {
+            Box(
+                Modifier.widthIn(min = 48.dp).height(24.dp).testTag("nowPlayingConnectStatus")
+                    .clickable(enabled = enabled && !loading, role = Role.Button, onClickLabel = "电视音源状态") {
+                        CodaConnectRouter.emitNotice("当前由电视端解析音源")
+                    }
+                    .semantics {
+                        contentDescription = "播放设备状态"
+                        stateDescription = statusText
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                androidx.compose.runtime.CompositionLocalProvider(
+                    LocalGlassScene provides if (active) LocalGlassScene.current else null,
+                ) {
+                    CompatibleGlassSurface(
+                        role = GlassRole.Control,
+                        interactive = enabled && !loading,
+                        tint = Color.White.copy(alpha = if (loading) .18f else .10f),
+                    ) {
+                        Row(
+                            Modifier.heightIn(min = 22.dp).padding(horizontal = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (loading) {
+                                CircularProgressIndicator(Modifier.size(11.dp), color = Color.White, strokeWidth = 1.25.dp)
+                            }
+                            Text(
+                                statusText,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = tint,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
     val mix by MixMonitor.progress.collectAsState()
     mix?.let {
         if (expanded) LaunchedEffect(Unit) { onExpanded(false) }
-        AutoMixStatusPill(it, modifier)
+        AutoMixStatusPill(it, modifier, active = active)
         return
     }
     val display = model.playbackQuality
@@ -64,14 +119,18 @@ internal fun NowPlayingQualityControl(
                 contentDescription = "音源优选；当前实际音质"
                 stateDescription = if (switching) "正在切换，$title" else title
             }, contentAlignment = Alignment.Center) {
-            CompatibleGlassSurface(role = GlassRole.Control, interactive = enabled,
-                tint = Color.White.copy(alpha = if (expanded || switching) .23f else .10f), dragging = { expanded }) {
-                Row(Modifier.heightIn(min = 22.dp).padding(horizontal = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (switching) CircularProgressIndicator(Modifier.size(11.dp), color = Color.White, strokeWidth = 1.25.dp)
-                    else if (served?.quality?.showsPlaybackWave == true) QualityWaveMark(tint)
-                    androidx.compose.material3.Text(title, fontSize = 10.5.sp, fontWeight = FontWeight.Medium, color = tint,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+            androidx.compose.runtime.CompositionLocalProvider(
+                LocalGlassScene provides if (active) LocalGlassScene.current else null,
+            ) {
+                CompatibleGlassSurface(role = GlassRole.Control, interactive = enabled,
+                    tint = Color.White.copy(alpha = if (expanded || switching) .23f else .10f), dragging = { expanded }) {
+                    Row(Modifier.heightIn(min = 22.dp).padding(horizontal = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (switching) CircularProgressIndicator(Modifier.size(11.dp), color = Color.White, strokeWidth = 1.25.dp)
+                        else if (served?.quality?.showsPlaybackWave == true) QualityWaveMark(tint)
+                        androidx.compose.material3.Text(title, fontSize = 10.5.sp, fontWeight = FontWeight.Medium, color = tint,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
         }
@@ -100,11 +159,11 @@ private fun QualityWaveMark(tint: Color) {
 
 // Coda v0.1.6 NowPlayingQualityControl. Only the badge observes whole-percent changes.
 @Composable
-private fun AutoMixStatusPill(status: MixStatus, modifier: Modifier) {
+private fun AutoMixStatusPill(status: MixStatus, modifier: Modifier, active: Boolean = true) {
     val text = "${status.percent}%"
     val tint = Color.White.copy(alpha = .86f)
     val reduced = LocalReducedMotion.current
-    val opacity = if (reduced) null else rememberInfiniteTransition(label = "混音波形").animateFloat(
+    val opacity = if (reduced || !active) null else rememberInfiniteTransition(label = "混音波形").animateFloat(
         initialValue = 1f, targetValue = .55f,
         animationSpec = infiniteRepeatable(tween(750), RepeatMode.Reverse), label = "波形透明度")
     val progress = animateFloatAsState(status.percent.coerceIn(0, 100) / 100f,

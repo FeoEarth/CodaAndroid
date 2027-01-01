@@ -183,7 +183,13 @@ internal object DownloadNotificationManager {
     @Volatile private var lastPostedOngoing = false
     @Volatile private var completedSinceLastIdle = 0
 
+    @Suppress("DEPRECATION")
+    private fun downloadBuilder(context: Context) = if (Build.VERSION.SDK_INT >= 26) {
+        Notification.Builder(context, CHANNEL_ID)
+    } else Notification.Builder(context)
+
     fun ensureChannel(context: Context) {
+        if (Build.VERSION.SDK_INT < 26) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         if (manager.getNotificationChannel(CHANNEL_ID) != null) return
         val channel = NotificationChannel(
@@ -200,8 +206,7 @@ internal object DownloadNotificationManager {
     }
 
     fun hasNotificationPermission(context: Context): Boolean {
-        val manager = context.getSystemService(NotificationManager::class.java) ?: return false
-        if (!manager.areNotificationsEnabled()) return false
+        if (!androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
         return if (Build.VERSION.SDK_INT >= 33) {
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         } else true
@@ -292,7 +297,7 @@ internal object DownloadNotificationManager {
         ensureChannel(context)
         val title = DownloadNotificationFormatter.formatTitle(snapshot)
         val content = DownloadNotificationFormatter.formatContentText(snapshot)
-        val builder = Notification.Builder(context, CHANNEL_ID)
+        val builder = downloadBuilder(context)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle(title)
             .setContentText(content)
@@ -387,7 +392,7 @@ internal object DownloadNotificationManager {
 
     fun buildUidtBootstrapNotification(context: Context): Notification {
         ensureChannel(context)
-        return Notification.Builder(context, CHANNEL_ID)
+        return downloadBuilder(context)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle("准备下载歌曲")
             .setCategory(Notification.CATEGORY_PROGRESS)
@@ -400,7 +405,7 @@ internal object DownloadNotificationManager {
 
     private fun buildCompletionNotification(context: Context, completedCount: Int): Notification {
         ensureChannel(context)
-        return Notification.Builder(context, CHANNEL_ID)
+        return downloadBuilder(context)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
             .setContentTitle("下载完成")
             .setContentText("已完成 $completedCount 首歌曲离线下载")

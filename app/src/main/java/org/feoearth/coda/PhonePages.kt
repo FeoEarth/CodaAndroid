@@ -179,8 +179,10 @@ internal fun PhonePages(
     val exploreCategory = destination.exploreCategory
     pageStates.SaveableStateProvider(if (exploreCategory == null) stateKey else "$stateKey/$exploreCategory") {
         if (page == null && tab == PhoneTab.Explore) {
-            ExploreRoot(model, searchEditor, bottom, wide, searchKeywords, onSubmit,
-                onSearchResults, onCollection, { onExploreCategory(it, null) }, searchFocus, { onSettings(SettingsPage.Plugins) }) { onPage(PhonePage.Charts, null) }
+            MediaSourceRoot(model, tab, bottom, wide) {
+                ExploreRoot(model, searchEditor, bottom, wide, searchKeywords, onSubmit,
+                    onSearchResults, onCollection, { onExploreCategory(it, null) }, searchFocus, { onSettings(SettingsPage.Plugins) }) { onPage(PhonePage.Charts, null) }
+            }
             return@SaveableStateProvider
         }
         if (page == PhonePage.ExploreCategory && exploreCategory != null) {
@@ -198,10 +200,12 @@ internal fun PhonePages(
             return@SaveableStateProvider
         }
         if (tab == PhoneTab.Library && page == null) {
-            LibraryProfile(model, bottom, onPage, onCollection, {
-                val login = accounts.directory.loginTarget(accounts.saved)
-                if (login != null) onAccount(login) else onSettings(SettingsPage.Plugins)
-            }, onManageAccounts, onSettings, wide = wide)
+            MediaSourceRoot(model, tab, bottom, wide) {
+                LibraryProfile(model, bottom, onPage, onCollection, {
+                    val login = accounts.directory.loginTarget(accounts.saved)
+                    if (login != null) onAccount(login) else onSettings(SettingsPage.Plugins)
+                }, onManageAccounts, onSettings, wide = wide)
+            }
             return@SaveableStateProvider
         }
         if (page == PhonePage.Collections) {
@@ -529,7 +533,7 @@ internal fun PageTitle(title: String, root: Boolean = true, trailing: @Composabl
 
 @Composable
 internal fun SectionTitle(title: String, action: (() -> Unit)? = null) {
-    Row(Modifier.fillMaxWidth().then(if (action != null) Modifier.clickable(onClick = action) else Modifier)
+    Row(Modifier.fillMaxWidth().then(if (action != null) Modifier.tvControlOutline().clickable(onClick = action) else Modifier)
         .padding(top = 20.dp, bottom = 13.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f, fill = false).semantics { heading() }, fontSize = 22.sp, lineHeight = 28.sp,
             fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -595,15 +599,51 @@ internal fun SearchField(
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(if (capsule) 14.dp else 12.dp)
     val fill = searchFieldFill(colors, LocalGlassController.current?.runtime?.reduceTransparency == true)
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val tvActive = LocalTvEnvironment.current.active
     fun finishEditing() {
         keyboard?.hide()
-        focus.clearFocus()
+        if (!tvActive) focus.clearFocus()
     }
+    val remoteBridge = LocalTvRemoteInputBridge.current
+    val inputId = remember { "search-${System.identityHashCode(editor)}" }
+    val latestValue by rememberUpdatedState(value)
+    val latestSubmit by rememberUpdatedState(submit)
+    var showQrInput by remember { mutableStateOf(false) }
     val visible = LocalPhoneTabVisible.current
     SideEffect { update { editor.settle(focused && visible && enabled) } }
     DisposableEffect(editor) { onDispose { editor.settle(focused = false) } }
+    DisposableEffect(remoteBridge, tvActive, focused, enabled, hint) {
+        if (tvActive && enabled && focused && remoteBridge != null) {
+            remoteBridge.focus(
+                TvInputTarget(
+                    id = inputId,
+                    label = hint,
+                    value = latestValue,
+                    submitLabel = "搜索",
+                    isSecret = false,
+                    onValue = { incoming -> update { editor.replace(incoming) } },
+                    onSubmit = { incoming ->
+                        update { editor.replace(incoming) }
+                        val keyword = update(editor::submit)
+                        if (keyword != null) {
+                            finishEditing()
+                            latestSubmit(keyword)
+                        }
+                    },
+                ),
+            )
+            onDispose { remoteBridge.blur(inputId) }
+        } else {
+            onDispose {}
+        }
+    }
+    LaunchedEffect(remoteBridge, tvActive, focused, value) {
+        if (tvActive && focused && remoteBridge != null) {
+            remoteBridge.updateValue(inputId, value)
+        }
+    }
     BasicTextField(value = editor.value, onValueChange = { update { editor.edit(it) } }, singleLine = true, enabled = enabled,
-        modifier = modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
+        modifier = modifier.fillMaxWidth().tvControlOutline(shape).tvFieldNavigation(value = editor.value).onFocusChanged { focused = it.isFocused },
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
         cursorBrush = SolidColor(colors.primary), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = {
@@ -626,13 +666,32 @@ internal fun SearchField(
                         Icon(Icons.Default.Close, stringResource(R.string.nav_clear_search), Modifier.size(12.dp), tint = colors.surface)
                     }
                 }
+                if (tvActive && enabled) {
+                    TvGlassPillButton(
+                        onClick = { showQrInput = true },
+                        modifier = Modifier.padding(start = 4.dp),
+                    ) {
+                        Text(stringResource(R.string.tv_lan_input_action), fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                    }
+                }
                 if (cancellable && (focused || value.isNotEmpty())) {
                     Box(Modifier.heightIn(min = 40.dp).widthIn(min = 48.dp)
-                        .clickable(role = Role.Button) { clear(); finishEditing() },
+                        .tvControlOutline().clickable(role = Role.Button) { clear(); finishEditing() },
                         contentAlignment = Alignment.Center) {
                         Text(stringResource(R.string.nav_cancel), fontSize = 14.sp, maxLines = 1, color = colors.primary)
                     }
                 }
             }
         })
+    if (showQrInput) {
+        TvQrCompanionDialog(
+            mode = TvLanCompanionMode.TextInput,
+            promptLabel = hint,
+            onDismiss = { showQrInput = false },
+            onText = { incoming ->
+                update { editor.replace(incoming) }
+                submit(incoming)
+            },
+        )
+    }
 }

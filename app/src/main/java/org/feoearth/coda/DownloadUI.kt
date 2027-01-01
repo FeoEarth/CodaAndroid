@@ -257,7 +257,7 @@ internal fun DownloadedTrackRow(
     Row(
         Modifier.fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .then(if (selecting) Modifier.toggleable(selected, role = Role.Checkbox) { onToggleSelect() }
+            .tvControlOutline().then(if (selecting) Modifier.toggleable(selected, role = Role.Checkbox) { onToggleSelect() }
                 else Modifier.clickable(role = Role.Button, onClick = onPlay))
             .padding(horizontal = 4.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -738,7 +738,7 @@ private fun DownloadTierChoiceRow(
     val colors = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .tvControlOutline().clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),

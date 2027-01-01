@@ -34,6 +34,7 @@ internal class StartupTaskScheduler(
 
     private val lock = Any()
     private val pending = PriorityQueue<Task>(
+        11,
         compareBy<Task>({ it.priority.ordinal }, { it.sequence }),
     )
     private val failedPending = ArrayList<Task>()

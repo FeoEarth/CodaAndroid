@@ -39,7 +39,7 @@ private fun TrackCover(track: Track) {
 
 @Composable
 private fun Option(title: String, checked: Boolean, enabled: Boolean, change: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = change),
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).tvControlOutline().toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = change),
         verticalAlignment = Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
         Switch(checked, null, enabled = enabled)
@@ -77,7 +77,7 @@ internal fun SongList(state: TransferController, plan: TransferPlan, report: Tra
         if (projected) plan.projected().withIndex().filter { it.value.containsText(query) } else emptyList()
     }
     val added = remember(plan) { plan.additions.mapTo(hashSetOf(), Track::id) }
-    LazyColumn(state = filter.scroll) {
+    LazyColumn(Modifier.tvListNavigation(filter.scroll), state = filter.scroll) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -135,7 +135,7 @@ internal fun SongList(state: TransferController, plan: TransferPlan, report: Tra
                     }
                     if (selectable(row)) {
                         val checked = row.change == Change.Add
-                        Box(Modifier.toggleable(checked, editable, Role.Checkbox) { state.selectSongs(plan, setOf(row.key), it) }) {
+                        Box(Modifier.tvControlOutline().toggleable(checked, editable, Role.Checkbox) { state.selectSongs(plan, setOf(row.key), it) }) {
                             CodaCheck(checked)
                         }
                     }
@@ -152,7 +152,7 @@ internal fun CorrectionList(state: TransferController, edit: Correction, query: 
         if (!state.busy && query.value.isNotBlank()) state.search(query.value)
     }, capsule = true, enabled = !state.busy)
     val scroll = key(edit.suggestions) { androidx.compose.foundation.lazy.rememberLazyListState() }
-    LazyColumn(state = scroll) {
+    LazyColumn(Modifier.tvListNavigation(scroll), state = scroll) {
         item {
             Heading("来源")
             MusicLine(song.title, song.metadata(), leading = { TrackCover(song) }) {

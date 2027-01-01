@@ -87,14 +87,18 @@ internal fun SourceActionRow(
     loading: Boolean = false, enabled: Boolean, highlighted: Boolean = false, icon: Painter? = null, onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).clickable(enabled, role = Role.Button, onClick = onClick)
+    val tv = LocalTvEnvironment.current.active
+    val action = if (tv) Modifier.tvFocusableSurface(
+        shape = ContinuousGlassShape(14.dp), scaleFocused = 1f, enabled = enabled, onClick = onClick,
+    ) else Modifier.clickable(enabled, role = Role.Button, onClick = onClick)
+    Row(Modifier.fillMaxWidth().heightIn(min = if (tv) 60.dp else 50.dp).then(action)
         .padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         if (icon != null) Icon(icon, null, Modifier.size(18.dp),
             tint = if (highlighted) colors.primary else colors.onSurfaceVariant)
         Column(Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, fontWeight = FontWeight.Medium, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(title, fontWeight = FontWeight.Medium, fontSize = if (tv) 17.sp else 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (detail.isNotBlank()) Text(detail, fontSize = 12.sp, lineHeight = 16.sp,
                 color = colors.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
         }

@@ -149,7 +149,7 @@ internal class LocalMusicRepository(private val context: Context) {
     }
 
     fun addTree(uri: Uri) = operation {
-        require(DocumentsContract.isTreeUri(uri))
+        require(androidx.core.provider.DocumentsContractCompat.isTreeUri(uri))
         scanner().grant(uri)
         folders(locations.value.folders.toSet() + uri.toString())
         scanTree(uri)

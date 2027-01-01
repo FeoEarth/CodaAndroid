@@ -47,6 +47,7 @@ internal data class DownloadResource(
     val resourceIdentityStable: Boolean = false,
     val pluginMedia: PluginMedia? = null,
     val contentIdentity: String? = null,
+    val precomputedSha256: String = "",
 )
 
 internal data class AutomaticDownloadCandidate(
@@ -529,11 +530,17 @@ internal object DownloadExecutor {
         val store = OfflineStore.obtain(context)
         DownloadSpaceGuard.check(store.rootDir, cached.bytes ?: 0L)
         val staging = store.stagingFile("cache-${java.util.UUID.randomUUID()}")
-        if (!cache.exportToFile(key, staging)) {
+        val sha256 = cache.exportToFileWithSha256(key, staging)
+        if (sha256 == null) {
             staging.delete()
             return authorized
         }
-        return authorized.copy(uri = staging.toURI(), localFile = staging, bytes = staging.length())
+        return authorized.copy(
+            uri = staging.toURI(),
+            localFile = staging,
+            bytes = staging.length(),
+            precomputedSha256 = sha256,
+        )
     }
 
     private fun fromOfficialAudio(
@@ -703,14 +710,21 @@ class AudioDownloadWorker(context: Context, params: WorkerParameters) : Coroutin
             selection = selection,
             runAttemptCount = runAttemptCount,
         )
+        var lastWorkProgressMs = 0L
+        var lastWorkPercent = -1
         val (outcome, message) = DownloadTaskRunner.execute(applicationContext, spec) { percent, received, expected, speed ->
-            publishWorkState("worker.progress") {
-                setProgress(workDataOf(
-                    "percent" to percent,
-                    "received" to received,
-                    "expected" to expected,
-                    "speed" to speed,
-                ))
+            val nowMs = android.os.SystemClock.elapsedRealtime()
+            if (lastWorkPercent < 0 || percent >= 95 || (percent != lastWorkPercent && nowMs - lastWorkProgressMs >= 2_000L)) {
+                lastWorkProgressMs = nowMs
+                lastWorkPercent = percent
+                publishWorkState("worker.progress") {
+                    setProgress(workDataOf(
+                        "percent" to percent,
+                        "received" to received,
+                        "expected" to expected,
+                        "speed" to speed,
+                    ))
+                }
             }
         }
         when (outcome) {

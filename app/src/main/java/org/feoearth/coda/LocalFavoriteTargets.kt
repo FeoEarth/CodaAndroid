@@ -159,15 +159,16 @@ private fun LocalFavoriteRow(
     group: LocalGroup? = null, change: () -> Unit,
 ) {
     val focus = LocalFocusManager.current
+    val tv = LocalTvEnvironment.current.active
     val view = LocalView.current
     var lastTap by remember(group?.key) { mutableLongStateOf(-1000L) }
     val action = Modifier.semantics { stateDescription = if (selected) "已收藏，点按移除" else "未收藏，点按添加" }
-        .toggleable(selected, enabled, Role.Checkbox) {
+        .tvControlOutline().toggleable(selected, enabled, Role.Checkbox) {
             val now = SystemClock.elapsedRealtime()
             if (now - lastTap >= 350) {
                 lastTap = now
                 view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
-                focus.clearFocus()
+                if (!tv) focus.clearFocus()
                 change()
             }
         }

@@ -87,7 +87,7 @@ internal class StreamingAudioCache private constructor(context: Context) {
         },
         externalAudioBytes = { qishuiAudioCache.bytes() },
         isKeyPinned = leases::isPinned,
-        onEvictedKey = ::removeKeyFromIndex,
+        onEvictedKeys = ::removeKeysFromIndex,
         onCommitted = { if (MixMonitor.enabled) mixUpdates.tryEmit(it) },
     )
     private val cache = SimpleCache(directory, eviction, database)
@@ -282,10 +282,12 @@ internal class StreamingAudioCache private constructor(context: Context) {
         return MixBytes(length, spans.map { it.position to (it.file ?: return null) })
     }
 
-    fun exportToFile(key: String, destination: File): Boolean {
+    fun exportToFile(key: String, destination: File): Boolean = exportToFileWithSha256(key, destination) != null
+
+    fun exportToFileWithSha256(key: String, destination: File): String? {
         // An unconfirmed entry is never a download source, whatever the caller believes about it.
-        if (!key.startsWith(FILE_PREFIX) || isProvisional(key)) return false
-        val pin = acquirePin(key) ?: return false
+        if (!key.startsWith(FILE_PREFIX) || isProvisional(key)) return null
+        val pin = acquirePin(key) ?: return null
         val reader = CacheDataSource.Factory()
             .setCache(cache)
             .setUpstreamDataSourceFactory(null)
@@ -294,24 +296,30 @@ internal class StreamingAudioCache private constructor(context: Context) {
         return try {
             val metadata = cache.getContentMetadata(key)
             val length = ContentMetadata.getContentLength(metadata)
-            if (length <= 0L || !cache.isCached(key, 0L, length)) return false
+            if (length <= 0L || !cache.isCached(key, 0L, length)) return null
             destination.parentFile?.mkdirs()
             val opened = reader.open(DataSpec.Builder().setUri(Uri.parse("cache://export")).setKey(key).build())
             val expected = if (opened > 0L) opened else length
+            val shaDigest = java.security.MessageDigest.getInstance("SHA-256")
             var total = 0L
             destination.outputStream().buffered(64 * 1024).use { out ->
                 val buf = ByteArray(64 * 1024)
                 while (true) {
                     val read = reader.read(buf, 0, buf.size)
                     if (read < 0) break
+                    shaDigest.update(buf, 0, read)
                     out.write(buf, 0, read)
                     total += read
                 }
             }
-            total == expected && total > 0L
+            if (total == expected && total > 0L) Hex.lower(shaDigest.digest())
+            else {
+                destination.delete()
+                null
+            }
         } catch (_: Exception) {
             destination.delete()
-            false
+            null
         } finally {
             runCatching { reader.close() }
             releasePin(pin)
@@ -434,7 +442,7 @@ internal class StreamingAudioCache private constructor(context: Context) {
      * left untouched, so losing trust never costs already verified bytes.
      */
     fun discardProvisional(sourceId: String?, sourcePlatform: String?, revision: String?, declared: AudioQuality?): Int {
-        var removed = 0
+        val removed = mutableListOf<String>()
         for (key in cache.keys.toList()) {
             if (!isProvisional(key)) continue
             val metadata = cache.getContentMetadata(key)
@@ -447,25 +455,25 @@ internal class StreamingAudioCache private constructor(context: Context) {
                 AudioQuality.parse(metadata.get("coda.tier", "")) != declared) continue
             if (!leases.requestEvict(key)) continue
             cache.removeResource(key)
-            removeKeyFromIndex(key)
-            removed++
+            removed += key
         }
-        return removed
+        if (removed.isNotEmpty()) removeKeysFromIndex(removed)
+        return removed.size
     }
 
     /** Drops unconfirmed entries that were never confirmed in time; their bytes are re-fetchable. */
     fun pruneProvisional(now: Long = System.currentTimeMillis()): Int {
-        var removed = 0
+        val removed = mutableListOf<String>()
         for (key in cache.keys.toList()) {
             if (!isProvisional(key)) continue
             val bufferedAt = cache.getContentMetadata(key).get("coda.provisional-at", 0L)
             if (bufferedAt <= 0L || now - bufferedAt <= PROVISIONAL_TTL_MS) continue
             if (!leases.requestEvict(key)) continue
             cache.removeResource(key)
-            removeKeyFromIndex(key)
-            removed++
+            removed += key
         }
-        return removed
+        if (removed.isNotEmpty()) removeKeysFromIndex(removed)
+        return removed.size
     }
 
     private fun writeEntryMetadata(
@@ -564,12 +572,14 @@ internal class StreamingAudioCache private constructor(context: Context) {
     }
 
     fun clear() {
+        val removed = mutableListOf<String>()
         for (key in cache.keys.toList()) {
             if (leases.requestEvict(key)) {
                 cache.removeResource(key)
-                removeKeyFromIndex(key)
+                removed += key
             }
         }
+        if (removed.isNotEmpty()) removeKeysFromIndex(removed)
         pruneStaleIndex()
     }
 
@@ -599,11 +609,17 @@ internal class StreamingAudioCache private constructor(context: Context) {
             if (audio != null) results += key to audio
             // A partial CacheWriter entry is resumable, not stale. Keep its index until final
             // metadata and bytes arrive; only missing or complete-but-invalid entries are stale.
-            else if (key !in cache.keys || isCompletelyCached(key) &&
+            else if (!hasCacheEntry(key) || isCompletelyCached(key) &&
                 (expectedIdentity == null || readVerifiedKey(key, fallbackUri) == null)) stale += key
         }
-        if (stale.isNotEmpty()) stale.forEach(::removeKeyFromIndex)
+        if (stale.isNotEmpty()) removeKeysFromIndex(stale)
         return results
+    }
+
+    private fun hasCacheEntry(key: String): Boolean {
+        if (cache.getCachedSpans(key).isNotEmpty()) return true
+        val metadata = cache.getContentMetadata(key)
+        return metadata.get("coda.identity-version", 0L) != 0L || ContentMetadata.getContentLength(metadata) > 0L
     }
 
     private fun readVerifiedKey(key: String, fallbackUri: String, expectedIdentity: PlaybackCacheIdentity? = null): OfficialAudio? {
@@ -725,31 +741,43 @@ internal class StreamingAudioCache private constructor(context: Context) {
         if (changed) editor.apply()
     }
 
-    private fun removeKeyFromIndex(key: String) = synchronized(indexLock) {
-        val slots = keyToSlots.remove(key) ?: return@synchronized
-        val editor = index.edit()
-        var changed = false
-        for (slot in slots) {
-            if (slot.startsWith(TRACK_SLOT_PREFIX) || slot.startsWith(PROVISIONAL_SLOT_PREFIX)) {
-                val existing = slotToKeys[slot] ?: continue
-                val remaining = existing.filterNot { it == key }
-                if (remaining.size != existing.size) {
-                    if (remaining.isEmpty()) {
-                        slotToKeys.remove(slot)
-                        editor.remove(slot)
-                    } else {
-                        slotToKeys[slot] = remaining
-                        editor.putString(slot, JSONArray(remaining).toString())
+    private fun removeKeyFromIndex(key: String) = removeKeysFromIndex(listOf(key))
+
+    private fun removeKeysFromIndex(keys: Collection<String>) {
+        if (keys.isEmpty()) return
+        synchronized(indexLock) {
+            val editor = index.edit()
+            var changed = false
+            val affectedSlots = LinkedHashSet<String>()
+            val removedKeys = HashSet<String>(keys.size)
+            for (key in keys) {
+                val slots = keyToSlots.remove(key) ?: continue
+                removedKeys.add(key)
+                affectedSlots.addAll(slots)
+            }
+            if (removedKeys.isEmpty()) return
+            for (slot in affectedSlots) {
+                if (slot.startsWith(TRACK_SLOT_PREFIX) || slot.startsWith(PROVISIONAL_SLOT_PREFIX)) {
+                    val existing = slotToKeys[slot] ?: continue
+                    val remaining = existing.filterNot { it in removedKeys }
+                    if (remaining.size != existing.size) {
+                        if (remaining.isEmpty()) {
+                            slotToKeys.remove(slot)
+                            editor.remove(slot)
+                        } else {
+                            slotToKeys[slot] = remaining
+                            editor.putString(slot, JSONArray(remaining).toString())
+                        }
+                        changed = true
                     }
+                } else if (legacySlotToKey[slot] in removedKeys) {
+                    legacySlotToKey.remove(slot)
+                    editor.remove(slot)
                     changed = true
                 }
-            } else if (legacySlotToKey[slot] == key) {
-                legacySlotToKey.remove(slot)
-                editor.remove(slot)
-                changed = true
             }
+            if (changed) editor.apply()
         }
-        if (changed) editor.apply()
     }
 
     private fun trackSlot(scope: String, id: String) = TRACK_SLOT_PREFIX + digest("$scope|$id")
@@ -828,7 +856,7 @@ internal class StreamingAudioCache private constructor(context: Context) {
         private val manualLimit: () -> Long?,
         private val externalAudioBytes: () -> Long,
         private val isKeyPinned: (String) -> Boolean,
-        private val onEvictedKey: (String) -> Unit,
+        private val onEvictedKeys: (Collection<String>) -> Unit,
         private val onCommitted: (String) -> Unit,
     ) : CacheEvictor {
         private val lock = Any()
@@ -881,9 +909,8 @@ internal class StreamingAudioCache private constructor(context: Context) {
                 evictedKeys += victim.key
                 cache.removeSpan(victim)
             }
-            for (key in evictedKeys) {
-                if (cache.getCachedSpans(key).isEmpty()) onEvictedKey(key)
-            }
+            val fullyEvicted = evictedKeys.filter { cache.getCachedSpans(it).isEmpty() }
+            if (fullyEvicted.isNotEmpty()) onEvictedKeys(fullyEvicted)
         }
     }
 }

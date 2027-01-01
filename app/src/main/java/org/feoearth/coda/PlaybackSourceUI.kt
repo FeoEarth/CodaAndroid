@@ -3,6 +3,7 @@ package org.feoearth.coda
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -28,7 +29,8 @@ internal fun PlaybackSourcePicker(model: CodaModel, track: Track, onDismiss: () 
     val grants by controls.grants.collectAsStateWithLifecycle()
     val settings by controls.preferenceSettings.collectAsStateWithLifecycle()
     val list = rememberLazyListState()
-    SettingsSheet(settingsBackground(false), atRoot = true, dismiss = onDismiss, title = "音源优选") { close ->
+    SettingsSheet(settingsBackground(false), atRoot = true, dismiss = onDismiss, title = "音源优选",
+        wideTv = LocalTvEnvironment.current.active) { close ->
         key(plugins, accounts, scripts, grants, musicAccounts.directory.disabled) {
             // Keep the unfiltered inventory for the mode switch. A mode change
             // cancels old probes and discards their comparison results.
@@ -156,112 +158,115 @@ private fun PlaybackPickerContent(
         }
         switchSource(row.selection, network)
     }
-    Column(Modifier.fillMaxSize()) {
-        CenteredActionToolbar("音源优选", Modifier.fillMaxWidth().padding(horizontal = 12.dp), start = {
-            if (custom && settings.sourceMode != PlaybackSourceMode.Official)
-                TextButton(enabled = !busy && !loading && query?.canQueryRemaining(excluded) == true,
-                onClick = { compare(true) }) { Text("查询其余") }
-        }, end = { TextButton(onClick = onDismiss) { Text("完成") } })
-        LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp), state = list,
-            contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            item("current") {
+    val tv = LocalTvEnvironment.current.active
+    val preferences: LazyListScope.() -> Unit = {
+        item("current") {
+            SettingsSection {
+                PlayingSourceHeader(track, quality, scripts, busy)
+            }
+        }
+        if (custom || settings.sourceMode == PlaybackSourceMode.ThirdParty && query != null) {
+            item("mode") {
+                SettingsSection("音源", footer = playbackSourceNote(settings.sourceMode).takeIf { custom }) {
+                    if (custom) PlaybackSourcePreferenceRows(settings.sourceMode, controls::setSourceMode)
+                    else SourceActionRow("恢复自动选择", "当前没有可用的自定义音源", enabled = true) {
+                        controls.setSourceMode(PlaybackSourceMode.Automatic)
+                    }
+                }
+            }
+        }
+        if (tv || routeIssue == null) item("quality") { qualitySettings() }
+    }
+    val sources: LazyListScope.() -> Unit = {
+        if (tv && custom && settings.sourceMode != PlaybackSourceMode.Official &&
+            query?.canQueryRemaining(excluded) == true) {
+            item("remaining") {
                 SettingsSection {
-                    PlayingSourceHeader(track, quality, scripts, busy)
+                    SettingsLine("查询其余自定义音源", enabled = !busy && !loading, accent = true) { compare(true) }
                 }
             }
-            if (custom || settings.sourceMode == PlaybackSourceMode.ThirdParty && query != null) {
-                item("mode") {
-                    SettingsSection("音源", footer = playbackSourceNote(settings.sourceMode).takeIf { custom }) {
-                        if (custom) PlaybackSourcePreferenceRows(settings.sourceMode, controls::setSourceMode)
-                        else SourceActionRow("恢复自动选择", "当前没有可用的自定义音源", enabled = true) {
-                            controls.setSourceMode(PlaybackSourceMode.Automatic)
+        }
+        item("best") {
+            SettingsSection(footer = if (incomplete) "部分音源尚未比对，仅比较已验证的整曲。切换只影响当前歌曲。"
+                else "仅切换当前歌曲，同音质优先本地。") {
+                val bestPlatform = best?.let { it.facts?.platform ?: selectionPlatform(it) }
+                val detail = when {
+                    failed -> "查询失败，选择重试"
+                    loading && best == null -> "正在比对本地与平台音源…"
+                    best == null -> "暂无已验证的完整音源"
+                    else -> listOfNotNull(best.title, bestPlatform?.label, best.qualityTitle()).distinct().joinToString(" · ")
+                }
+                if (!showRange && query?.canQueryRemaining(excluded, customOnly = false) == true &&
+                    selected.any { !it.isCustomTier() && it.state == PlaybackSourceState.Unqueried }) {
+                    SettingsLine("比对平台音源", value = "按需查询", enabled = !busy && !loading, accent = true,
+                        action = { compare(false, platformsOnly = true) })
+                    SettingsDivider()
+                }
+                val playingBest = best != null && current(best)
+                SourceActionRow("切换到最佳音源", detail, if (playingBest) "播放中" else "", loading = loading && best == null,
+                    icon = best?.let { PlatformMarks[bestPlatform] }, highlighted = playingBest,
+                    enabled = !busy && (failed || best != null && !playingBest)) {
+                    if (failed) failed = false else best?.let { choose(it) }
+                }
+            }
+        }
+        if (local.isNotEmpty()) item("local") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SourceLabelRow(null, Modifier.padding(horizontal = 16.dp)) { SettingsHeading("本地") }
+                SettingsSection(footer = "已下载和已缓存的文件，无需联网即可播放。") {
+                    SourceTierRows(local, best, current, !busy, choosing) { choose(it) }
+                }
+            }
+        }
+        query?.sources?.forEach { source ->
+            source.platforms.forEach { platform ->
+                item("tier/${source.id}/${platform.platform.name}") {
+                    val provider = platform.platform
+                    val own = source.official && provider == track.playbackProvider
+                    val heading = when {
+                        !source.official -> listOf(source.title, platform.platform.label).distinct().joinToString(" · ")
+                        platform.platform == track.playbackProvider -> "所属平台 · ${source.title}"
+                        else -> "其他平台 · ${source.title}"
+                    }
+                    Column(if (tv || reduced) Modifier else Modifier.animateItem(placementSpec = null),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (source.official) {
+                            val account = profiles[provider]
+                            val status = account?.let { musicAccounts.statuses[provider to it.id] }
+                            SourceAccountHeader(provider, heading, account, status)
+                        } else {
+                            SourceLabelRow(provider, Modifier.padding(horizontal = 16.dp)) { SettingsHeading(heading) }
                         }
-                    }
-                }
-            }
-            if (routeIssue == null) item("quality") { qualitySettings() }
-            item("best") {
-                SettingsSection(footer = if (incomplete) "部分音源尚未比对，仅比较已验证的整曲。切换只影响当前歌曲。"
-                    else "仅切换当前歌曲，同音质优先本地。") {
-                    val bestPlatform = best?.let { it.facts?.platform ?: selectionPlatform(it) }
-                    val detail = when {
-                        failed -> "查询失败，轻点重试"
-                        loading && best == null -> "正在比对本地与平台音源…"
-                        best == null -> "暂无已验证的完整音源"
-                        else -> listOfNotNull(best.title, bestPlatform?.label, best.qualityTitle()).distinct().joinToString(" · ")
-                    }
-                    if (!showRange && query?.canQueryRemaining(excluded, customOnly = false) == true &&
-                        selected.any { !it.isCustomTier() && it.state == PlaybackSourceState.Unqueried }) {
-                        SettingsLine("比对平台音源", value = "按需查询", enabled = !busy && !loading, accent = true,
-                            action = { compare(false, platformsOnly = true) })
-                        SettingsDivider()
-                    }
-                    val playingBest = best != null && current(best)
-                    SourceActionRow("切换到最佳音源", detail, if (playingBest) "播放中" else "", loading = loading && best == null,
-                        icon = best?.let { PlatformMarks[bestPlatform] }, highlighted = playingBest,
-                        enabled = !busy && (failed || best != null && !playingBest)) {
-                        if (failed) failed = false else best?.let { choose(it) }
-                    }
-                }
-            }
-            if (local.isNotEmpty()) item("local") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SourceLabelRow(null, Modifier.padding(horizontal = 16.dp)) { SettingsHeading("本地") }
-                    SettingsSection(footer = "已下载和已缓存的文件，无需联网即可播放。") {
-                        SourceTierRows(local, best, current, !busy, choosing) { choose(it) }
-                    }
-                }
-            }
-            query?.sources?.forEach { source ->
-                source.platforms.forEach { platform ->
-                    item("tier/${source.id}/${platform.platform.name}") {
-                        val provider = platform.platform
-                        val own = source.official && provider == track.playbackProvider
-                        val heading = when {
-                            !source.official -> listOf(source.title, platform.platform.label).distinct().joinToString(" · ")
-                            platform.platform == track.playbackProvider -> "所属平台 · ${source.title}"
-                            else -> "其他平台 · ${source.title}"
-                        }
-                        Column(if (reduced) Modifier else Modifier.animateItem(placementSpec = null),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (source.official) {
-                                val account = profiles[provider]
-                                val status = account?.let { musicAccounts.statuses[provider to it.id] }
-                                SourceAccountHeader(provider, heading, account, status)
-                            } else {
-                                SourceLabelRow(provider, Modifier.padding(horizontal = 16.dp)) { SettingsHeading(heading) }
+                        SettingsSection(footer = if (own) "选择所属平台的音质会同时设为当前网络的期望音质。" else null) {
+                            if (provider.foreignAudio() && provider !in loadedClaims && provider.canProbeAudio() &&
+                                PluginHub.supports(provider, "playback.audio@1", "qualityOptions")) {
+                                SettingsLine("查询此曲可用音质", subtitle = "可能消耗服务额度", enabled = !busy && !loading,
+                                    accent = true, action = {
+                                        batch = true
+                                        scope.launch(CodaLogger.context()) {
+                                            try {
+                                                if (coordinator.queryClaims(provider, publish)) loadedClaims += provider
+                                                else report("未能取得此曲音质，仍可逐档查询")
+                                            } finally { batch = false }
+                                        }
+                                    })
+                                SettingsDivider()
                             }
-                            SettingsSection(footer = if (own) "选择所属平台的音质会同时设为当前网络的期望音质。" else null) {
-                                if (provider.foreignAudio() && provider !in loadedClaims && provider.canProbeAudio() &&
-                                    PluginHub.supports(provider, "playback.audio@1", "qualityOptions")) {
-                                    SettingsLine("查询此曲可用音质", subtitle = "可能消耗服务额度", enabled = !busy && !loading,
-                                        accent = true, action = {
-                                            batch = true
-                                            scope.launch(CodaLogger.context()) {
-                                                try {
-                                                    if (coordinator.queryClaims(provider, publish)) loadedClaims += provider
-                                                    else report("未能取得此曲音质，仍可逐档查询")
-                                                } finally { batch = false }
-                                            }
-                                        })
+                            val cached = local.mapNotNull { copy -> copy.facts?.takeIf {
+                                it.cached && it.platform == provider && (it.scriptId ?: source.id) == source.id
+                            }?.verifiedQuality }.toSet()
+                            SourceTierRows(platform.rows.map { it.option }, best, current, !busy, choosing,
+                                preferred = settings.active.takeIf { own }, cached = cached) { choose(it, own) }
+                            if (routeIssue != null && !own && source.official && openPlugin != null &&
+                                (!PluginHub.allowed(provider, "automatic") || routeIssue == PlaybackRouteIssue.NoSearch)) {
+                                val owner = PluginHub.owner(provider.sourceId)
+                                if (owner != null) {
                                     SettingsDivider()
-                                }
-                                val cached = local.mapNotNull { copy -> copy.facts?.takeIf {
-                                    it.cached && it.platform == provider && (it.scriptId ?: source.id) == source.id
-                                }?.verifiedQuality }.toSet()
-                                SourceTierRows(platform.rows.map { it.option }, best, current, !busy, choosing,
-                                    preferred = settings.active.takeIf { own }, cached = cached) { choose(it, own) }
-                                if (routeIssue != null && !own && source.official && openPlugin != null &&
-                                    (!PluginHub.allowed(provider, "automatic") || routeIssue == PlaybackRouteIssue.NoSearch)) {
-                                    val owner = PluginHub.owner(provider.sourceId)
-                                    if (owner != null) {
-                                        SettingsDivider()
-                                        SettingsLine("插件权限", value = if (!PluginHub.allowed(provider, "automatic"))
-                                            "未开启自动选源" else "检查搜索权限", kind = SettingsRowKind.Page, enabled = !busy) {
-                                            if (RuntimeSafety.mode.extensions && owner == PluginHub.owner(provider.sourceId)) {
-                                                onDismiss()
-                                                openPlugin(owner, SettingsPage.PluginPermissions)
-                                            }
+                                    SettingsLine("插件权限", value = if (!PluginHub.allowed(provider, "automatic"))
+                                        "未开启自动选源" else "检查搜索权限", kind = SettingsRowKind.Page, enabled = !busy) {
+                                        if (RuntimeSafety.mode.extensions && owner == PluginHub.owner(provider.sourceId)) {
+                                            onDismiss()
+                                            openPlugin(owner, SettingsPage.PluginPermissions)
                                         }
                                     }
                                 }
@@ -270,15 +275,31 @@ private fun PlaybackPickerContent(
                     }
                 }
             }
-            if (routeIssue != null) item("quality") { qualitySettings() }
-            if (selectable.isNotEmpty()) item("range") {
-                SettingsSection {
-                    SettingsLine("比对范围", value = "${selected.distinctBy { selectionSourceId(it.selection) }.size} 个来源",
-                        enabled = !busy && !loading, action = { showRange = !showRange })
-                }
-                if (showRange) CompareSources(selectable, selected, excluded, failed, busy || loading, compared,
-                    { failed = false }, { excluded = it }, { compare(false) })
+        }
+        if (!tv && routeIssue != null) item("quality") { qualitySettings() }
+        if (selectable.isNotEmpty()) item("range") {
+            SettingsSection {
+                SettingsLine("比对范围", value = "${selected.distinctBy { selectionSourceId(it.selection) }.size} 个来源",
+                    enabled = !busy && !loading, action = { showRange = !showRange })
             }
+            if (showRange) CompareSources(selectable, selected, excluded, failed, busy || loading, compared,
+                { failed = false }, { excluded = it }, { compare(false) })
+        }
+    }
+    if (tv) {
+        TvSourcePicker(list, onDismiss, preferences, sources)
+        return
+    }
+    Column(Modifier.fillMaxSize()) {
+        CenteredActionToolbar("音源优选", Modifier.fillMaxWidth().padding(horizontal = 12.dp), start = {
+            if (custom && settings.sourceMode != PlaybackSourceMode.Official)
+                TextButton(enabled = !busy && !loading && query?.canQueryRemaining(excluded) == true,
+                onClick = { compare(true) }) { Text("查询其余") }
+        }, end = { TextButton(onClick = onDismiss) { Text("完成") } })
+        LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp), state = list,
+            contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            preferences()
+            sources()
         }
     }
 }

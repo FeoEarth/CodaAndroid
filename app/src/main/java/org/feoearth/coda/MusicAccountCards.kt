@@ -8,8 +8,14 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.nativeKeyCode
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -72,20 +78,43 @@ internal fun MusicAccountCards(
                 if (account == null) accounts.guest(provider)
                 else model.switchMusicAccount(provider, account.id, toggle = true)
             }
+            val tv = LocalTvEnvironment.current.active
             val interaction = remember { MutableInteractionSource() }
             val down by interaction.collectIsPressedAsState()
+            val focused by interaction.collectIsFocusedAsState()
             val reduced = LocalReducedMotion.current
-            val press by animateFloatAsState(if (down && !reduced) .98f else 1f,
-                if (reduced) snap() else spring(.78f, 480f), label = "Account card press")
+            val press by animateFloatAsState(
+                targetValue = when {
+                    down && !reduced -> .98f
+                    tv && focused && !reduced -> 1.025f
+                    else -> 1f
+                },
+                animationSpec = if (reduced) snap() else spring(.78f, 480f),
+                label = "Account card press",
+            )
             Box {
                 val shape = ContinuousArtworkShape(16.dp)
+                val focusRing = if (tv && focused) {
+                    Modifier.border(2.4.dp, Color.White.copy(alpha = .95f), shape)
+                } else {
+                    Modifier.border(0.5.dp, Color.White.copy(alpha = .12f), shape)
+                }
+                val menuKey = if (tv && !accounts.busy && !reorder) {
+                    Modifier.onPreviewKeyEvent { ev ->
+                        if (ev.type == KeyEventType.KeyDown && ev.key.nativeKeyCode == android.view.KeyEvent.KEYCODE_MENU) {
+                            menu.open()
+                            true
+                        } else false
+                    }
+                } else Modifier
                 Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).graphicsLayer {
                     scaleX = press
                     scaleY = press
                     alpha = if (down && !reorder) .85f else 1f
                 }.clip(shape)
                     .accountCardBackground(provider, enabled, clock)
-                    .border(0.5.dp, Color.White.copy(alpha = .12f), shape)
+                    .then(focusRing)
+                    .then(menuKey)
                     .combinedClickable(interactionSource = interaction, indication = null, enabled = !accounts.busy && !reorder,
                         role = Role.Switch, onClick = toggle, onLongClick = { menu.open() })
                     .semantics { stateDescription = if (enabled) "已启用" else "已关闭" }

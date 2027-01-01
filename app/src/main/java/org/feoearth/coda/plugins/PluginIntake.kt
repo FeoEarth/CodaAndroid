@@ -169,6 +169,28 @@ internal class PluginIntake(
         }
     }
 
+    /** Inspects temporary files staged by the TV LAN companion through the exact same review pipeline. */
+    fun fromLocalFiles(files: List<Pair<java.io.File, String>>, onFinished: () -> Unit = {}) = start("读取文件", true) {
+        try {
+            if (files.size > 16) results += "单次最多读取 16 个文件，已跳过 ${files.size - 16} 个"
+            val capped = files.take(16)
+            capped.forEachIndexed { i, (file, rawName) ->
+                attempt("读取文件 ${i + 1}/${capped.size}") {
+                    val name = rawName.trim().ifBlank { "LX 音源" }.take(160)
+                    val item = readImport {
+                        file.inputStream().use { PluginHub.packages.inspect(it, name, transfer) }
+                    }
+                    consume(item, name, null)
+                }
+            }
+        } finally {
+            withContext(NonCancellable + Dispatchers.IO) {
+                files.forEach { (file, _) -> runCatching { file.delete() } }
+            }
+            onFinished()
+        }
+    }
+
     fun fromUrl(url: String) = start("读取链接", true) {
         val item = readImport { PluginHub.packages.inspectUrl(url, transfer) }
         consume(item, lxHttpsUrl(url).path.substringAfterLast('/').ifBlank { "LX 音源" }, url)

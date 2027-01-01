@@ -33,7 +33,7 @@ internal fun TopSongs(report: ListeningReport, model: CodaModel) {
     val play = stringResource(R.string.lr_play)
     ReportCard(stringResource(R.string.lr_top_songs), padding = 0.dp, action = {
         Row(Modifier.heightIn(min = 32.dp).clip(CircleShape).background(accent.copy(.14f))
-            .clickable(role = Role.Button) { model.play(tracks, 0) }.padding(horizontal = 14.dp),
+            .tvControlOutline().clickable(role = Role.Button) { model.play(tracks, 0) }.padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             Icon(PlayerIcons.Play, null, Modifier.size(16.dp), tint = accent)
             Text(play, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = accent)
@@ -55,7 +55,7 @@ private fun ReportSongRow(rank: Int, song: ReportRank<Track>, play: () -> Unit) 
     val featured = rank == 1
     val accent = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = stringResource(R.string.lr_play), onClick = play)
+    Row(Modifier.fillMaxWidth().tvControlOutline().clickable(role = Role.Button, onClickLabel = stringResource(R.string.lr_play), onClick = play)
         .padding(horizontal = 16.dp, vertical = if (featured) 14.dp else 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(rank.toString(), Modifier.width(28.dp), fontFamily = reportDigits, fontSize = if (featured) 22.sp else 16.sp,
@@ -103,7 +103,7 @@ internal fun TopArtists(report: ListeningReport, model: CodaModel) {
             val tracks = report.artistTracks.getValue(artist.item)
             val coverUrl = report.artistCover(artist.item)
             val cover = tracks.firstOrNull { it.artwork == coverUrl } ?: tracks.first()
-            Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = stringResource(R.string.lr_play)) {
+            Column(Modifier.fillMaxWidth().tvControlOutline().clickable(role = Role.Button, onClickLabel = stringResource(R.string.lr_play)) {
                 model.play(tracks, 0)
             }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box {

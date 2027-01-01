@@ -180,7 +180,8 @@ internal fun MediaAccess.sessionCommands(): SessionCommands {
     }
     if (this == MediaAccess.App) {
         for (action in listOf(SLEEP_TIMER, MIX_AUDIO, SWITCH_AUDIO_QUALITY, SWITCH_PLAYBACK_SOURCE,
-                PROBE_PLAYBACK_SOURCES, EDIT_PLAYBACK_QUEUE, PLAYBACK_HANDOFF, DESKTOP_ACTION)) {
+                PROBE_PLAYBACK_SOURCES, EDIT_PLAYBACK_QUEUE, PLAYBACK_HANDOFF, DESKTOP_ACTION,
+                CODA_CONNECT_SWITCH_TV, CODA_CONNECT_SWITCH_LOCAL, CODA_CONNECT_DISCONNECT, CODA_CONNECT_VOLUME)) {
             commands.add(SessionCommand(action, Bundle.EMPTY))
         }
     }

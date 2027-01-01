@@ -6,6 +6,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
 
 internal val LocalTrackDestination = compositionLocalOf<((CatalogEntry) -> Unit)?> { null }
 
@@ -25,7 +26,7 @@ internal fun rememberTrackDestinations(track: Track): TrackDestinations {
     }
 }
 
-private enum class TrackSection { Actions, Artists, Platforms }
+private enum class TrackSection { Actions, Artists, Platforms, TvCast }
 
 @Composable
 internal fun TrackActionsMenu(
@@ -35,6 +36,12 @@ internal fun TrackActionsMenu(
     var favorite by remember(track.id) { mutableStateOf(false) }
     var similar by remember(track.id) { mutableStateOf(false) }
     var download by remember(track.id) { mutableStateOf<SongDownloadPrompt?>(null) }
+    val tvActive = LocalTvEnvironment.current.active
+    val tvRemote = if (!tvActive) remember { CodaApplication.currentOrNull()?.tvRemote } else null
+    val savedTvs = tvRemote?.savedTvs?.collectAsState()?.value.orEmpty()
+    val remoteSession = tvRemote?.session?.collectAsState()?.value
+    val castScope = rememberCoroutineScope()
+    val reportToast = rememberCodaToast()
     if (visible) {
         if (favorite) FavoriteSheet(model, track) { favorite = false }
         if (similar) SimilarSongsDialog(track, model) { similar = false }
@@ -52,16 +59,45 @@ internal fun TrackActionsMenu(
             actions.dismiss()
             open?.invoke(entry)
         }
+        fun castTo(tv: SavedTvEndpoint, mode: String) {
+            actions.dismiss()
+            castScope.launch {
+                tvRemote?.playTracksOnTv(listOf(track), index = 0, mode = mode, targetTv = tv)
+                    ?.onSuccess { reportToast(it) }
+                    ?.onFailure { reportToast(it.message ?: "投播到电视失败") }
+            }
+        }
         CompositionLocalProvider(LocalBoundedMenuText provides true) {
             if (section != TrackSection.Actions) {
-                CodaMenuItem(if (section == TrackSection.Artists) "查看歌手" else "跨平台版本",
-                    icon = Icons.AutoMirrored.Filled.ArrowBack) { section = TrackSection.Actions }
+                val backTitle = when (section) {
+                    TrackSection.Artists -> "查看歌手"
+                    TrackSection.Platforms -> "跨平台版本"
+                    TrackSection.TvCast -> "投播到电视"
+                    TrackSection.Actions -> ""
+                }
+                CodaMenuItem(backTitle, icon = Icons.AutoMirrored.Filled.ArrowBack) { section = TrackSection.Actions }
                 CodaMenuDivider()
-                if (section == TrackSection.Artists) artists.forEach { artist ->
-                    CodaMenuItem(artist.title, icon = PlayerIcons.Artist) { view(artist) }
-                } else SongPlatformOptions(model.catalogSearch, track, platforms, versions.orEmpty()) { version ->
-                    actions.dismiss()
-                    model.play(listOf(version), 0, intent = PlaybackIntent.Version)
+                when (section) {
+                    TrackSection.Artists -> artists.forEach { artist ->
+                        CodaMenuItem(artist.title, icon = PlayerIcons.Artist) { view(artist) }
+                    }
+                    TrackSection.Platforms -> SongPlatformOptions(model.catalogSearch, track, platforms, versions.orEmpty()) { version ->
+                        actions.dismiss()
+                        model.play(listOf(version), 0, intent = PlaybackIntent.Version)
+                    }
+                    TrackSection.TvCast -> savedTvs.forEach { tv ->
+                        val connected = remoteSession?.connected == true && remoteSession.activeTv?.deviceId == tv.deviceId
+                        CodaMenuItem(
+                            title = "在「${tv.tvName}」立即播放",
+                            icon = TvIcons.Tv,
+                            selected = connected,
+                        ) { castTo(tv, "play") }
+                        CodaMenuItem(
+                            title = "在「${tv.tvName}」下一首播放",
+                            icon = PlayerIcons.Next,
+                        ) { castTo(tv, "next") }
+                    }
+                    TrackSection.Actions -> Unit
                 }
                 return@CompositionLocalProvider
             }
@@ -73,6 +109,17 @@ internal fun TrackActionsMenu(
             CodaMenuItem("加入待播", icon = Icons.AutoMirrored.Filled.List) {
                 actions.dismiss()
                 model.queueControls.insert(track, intent, next = false)
+            }
+            if (!tvActive && tvRemote != null && savedTvs.isNotEmpty() && track.localUri == null) {
+                val preferred = remoteSession?.activeTv ?: savedTvs.first()
+                if (savedTvs.size == 1) {
+                    CodaMenuItem("在「${preferred.tvName}」播放", icon = TvIcons.Tv) { castTo(preferred, "play") }
+                    CodaMenuItem("在「${preferred.tvName}」下一首播放", icon = TvIcons.Tv) { castTo(preferred, "next") }
+                } else {
+                    CodaMenuItem("投播到电视（${savedTvs.size} 台）", icon = TvIcons.Tv, subtitle = preferred.tvName) {
+                        section = TrackSection.TvCast
+                    }
+                }
             }
             CodaMenuDivider()
             FavoriteMenuItem(model, track) { actions.dismiss(); favorite = true }

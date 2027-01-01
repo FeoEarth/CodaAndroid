@@ -20,8 +20,9 @@ import kotlin.coroutines.resume
 
 internal class PlaybackSourceControls(
     private val context: Context, private val preferences: SharedPreferences, private val scope: CoroutineScope,
-    private val scripts: LxSource, private val controller: () -> MediaController?,
+    private val scriptsProvider: () -> LxSource, private val controller: () -> MediaController?,
 ) {
+    private val scripts get() = scriptsProvider()
     val customSources get() = scripts.sources
     val grants get() = scripts.access.grants
     private val storedPreferences = MutableStateFlow(PlaybackPreferenceStore.read(preferences, context))
@@ -35,7 +36,7 @@ internal class PlaybackSourceControls(
     }
 
     init {
-        runCatching { connectivity?.registerDefaultNetworkCallback(networkCallback) }
+        runCatching { connectivity?.observeNetworkChanges(networkCallback) }
         scope.coroutineContext[Job]?.invokeOnCompletion {
             runCatching { connectivity?.unregisterNetworkCallback(networkCallback) }
         }

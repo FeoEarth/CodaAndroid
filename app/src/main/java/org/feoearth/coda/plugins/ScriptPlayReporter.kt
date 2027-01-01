@@ -8,15 +8,37 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
-/** One ordered worker per player. Capture the actual verified stream and its
- * authorization revision. A queued report cannot follow an account switch. */
+internal class ScriptPlaybackReport(val platform: ScriptPlatformAdapter, val song: Track, val quality: String?) {
+    fun matches(other: ScriptPlaybackReport?) = other != null && song.id == other.song.id &&
+        platform.provider == other.platform.provider && platform.revision == other.platform.revision
+}
+
+internal fun ResolvedPlayback.playbackReport(durationMs: Long): ScriptPlaybackReport? {
+    val song = origin.track
+    if (audio.preview || origin.local || offline || origin.foreignTrack != null ||
+        song.duration > 0 && !PlaybackDuration.matches(song.duration, durationMs)) return null
+    val provider = song.playbackProvider ?: return null
+    if (!PluginHub.allowed(provider, "reports") || PlaybackAccounts.version(provider).expired) return null
+    val platform = ScriptPlatformAdapter(provider)
+    val media = audio.pluginMedia
+    if (media != null) {
+        if (media.provider != provider || media.revision != platform.revision) return null
+    } else {
+        // LX keeps the original catalogue song in origin.track. Its matched id and
+        // source revision identify the audio only, never the reporting account.
+        if (origin.scriptId == null || provider !in MusicProvider.entries) return null
+    }
+    return ScriptPlaybackReport(platform, song, audio.quality?.wire)
+}
+
+/** One ordered worker per player. A queued report cannot follow an account switch. */
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 internal class ScriptPlayReporter(
     private val player: Player,
-    private val resource: () -> ResolvedPlayback?,
+    private val currentReport: () -> ScriptPlaybackReport?,
 ) : Player.Listener {
     private class Session(
-        val slot: String, val media: PluginMedia, val song: Track, val quality: String?,
+        val slot: String, val report: ScriptPlaybackReport,
         val duration: Long, var position: Long, var playing: Boolean, var progress: Long = 0,
     ) {
         fun sample(now: Long) {
@@ -39,16 +61,16 @@ internal class ScriptPlayReporter(
         val position = session.position / 1000.0
         val progress = session.progress / 1000.0
         events.trySend {
-            val provider = session.media.provider
-            val adapter = ScriptPlatformAdapter(provider)
-            if (session.media.revision == adapter.revision && PluginHub.allowed(provider, "reports")) {
-                val song = session.song.scriptSong()
+            val adapter = session.report.platform
+            val provider = adapter.provider
+            if (adapter.revision == PluginHub.revision(provider) && PluginHub.allowed(provider, "reports")) {
+                val song = session.report.song.scriptSong()
                 val event = JSONObject().put("type", if (start) "start" else "end")
                     .put("song", song).put("position", position)
-                if (start) event.put("quality", session.quality)
+                if (start) event.put("quality", session.report.quality)
                 else event.put("duration", session.duration / 1000.0).put("progress", progress).put("completed", completed)
                 adapter.optional("reports@1", "reportPlayback", event)
-                if (start && session.media.revision == PluginHub.revision(provider))
+                if (start && adapter.revision == PluginHub.revision(provider))
                     adapter.optional("reports@1", "recentPlay", song)
             }
         }
@@ -69,20 +91,18 @@ internal class ScriptPlayReporter(
 
     override fun onEvents(player: Player, events: Player.Events) {
         val slot = player.currentMediaItem?.queueSlotId()
-        val stream = if (player.isPlaying) resource() else null
-        val media = stream?.audio?.pluginMedia
+        val report = if (player.isPlaying) currentReport() else null
         current?.let { prior ->
             if (prior.slot == slot) prior.sample(player.currentPosition)
             prior.playing = player.isPlaying
             if (player.playbackState == Player.STATE_ENDED) return finish(true)
-            if (prior.slot == slot && player.playbackState != Player.STATE_IDLE && (!player.isPlaying ||
-                    media?.revision == prior.media.revision && prior.song.id == stream?.origin?.track?.id)) return
+            if (prior.slot == slot && player.playbackState != Player.STATE_IDLE &&
+                (!player.isPlaying || prior.report.matches(report))) return
             finish(false)
         }
-        if (media == null || slot == null || stream.origin.foreignTrack != null ||
-            stream.origin.track.playbackProvider != media.provider || !PluginHub.allowed(media.provider, "reports")) return
-        val session = Session(slot, media, stream.origin.track, stream.audio.quality?.wire,
-            player.duration.takeIf { it > 0 } ?: stream.origin.track.duration, player.currentPosition, true)
+        if (report == null || slot == null) return
+        val session = Session(slot, report,
+            player.duration.takeIf { it > 0 } ?: report.song.duration, player.currentPosition, true)
         current = session
         submit(session, true)
     }

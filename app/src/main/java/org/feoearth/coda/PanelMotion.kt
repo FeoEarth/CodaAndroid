@@ -7,6 +7,7 @@ import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -19,12 +20,14 @@ internal fun Modifier.blockWhileClosing(motion: PanelMotion?): Modifier {
     return if (motion?.closing == true) inactivePage() else this
 }
 
-/** Outgoing pages remain composed for drawing but cannot accept a second tap. */
-internal fun Modifier.inactivePage(): Modifier = clearAndSetSemantics {}.pointerInput(Unit) {
-    awaitPointerEventScope {
-        while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+/** Outgoing pages remain composed for drawing but cannot accept a second tap or stray focus. */
+internal fun Modifier.inactivePage(): Modifier = clearAndSetSemantics {}
+    .focusProperties { canFocus = false }
+    .pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+        }
     }
-}
 
 @Composable
 internal fun rememberPanelMotion(dismiss: () -> Unit): PanelMotion {

@@ -18,6 +18,8 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun RuntimeModeSettings() {
     val context = LocalContext.current
+    val tv = LocalTvEnvironment.current
+    val caps = rememberTvSettingsCapabilities()
     val scope = rememberCoroutineScope()
     val notify = rememberCodaToast()
     val active = RuntimeSafety.mode
@@ -48,7 +50,7 @@ internal fun RuntimeModeSettings() {
                 }
             }
         }
-        if (pending) {
+        if (pending && (!tv.active || caps.canOpenAppDetails)) {
             SettingsDivider()
             SettingsLine("打开系统应用信息", accent = true) {
                 runCatching {

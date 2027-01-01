@@ -133,10 +133,11 @@ internal open class CarSession(
         session = value
         player.addListener(this)
         library.preferences.registerOnSharedPreferenceChangeListener(preferences)
+        library.listPreferences.registerOnSharedPreferenceChangeListener(preferences)
         // Neither root nor tab subscriptions wait on ConnectivityService.
         refreshConnectivity()
         registration = scope.launch(Dispatchers.IO) {
-            runRequest { network.registerDefaultNetworkCallback(connection) }.onFailure {
+            runRequest { network.observeNetworkChanges(connection) }.onFailure {
                 CodaLogger.event(LogModule.AUTO, "network.observe", LogLevel.WARN, error = it)
                 return@launch
             }
@@ -187,6 +188,7 @@ internal open class CarSession(
         requests.values.flatMap { it.toList() }.forEach { it.cancel() }
         player.removeListener(this)
         library.preferences.unregisterOnSharedPreferenceChangeListener(preferences)
+        library.listPreferences.unregisterOnSharedPreferenceChangeListener(preferences)
         registration?.cancel()
         connectivity?.cancel()
         catalog.clear()
@@ -216,10 +218,18 @@ internal open class CarSession(
     private val preferences = SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
         when {
             closed -> Unit
-            key == null || key.startsWith("music-") -> {
-                if (key == null) refreshTabs()
-                invalidateAccounts()
+            key == null -> {
+                if (prefs === library.listPreferences) {
+                    catalog.changed(CAR_RECENT)
+                    notify(CAR_RECENT)
+                    catalog.changed(CAR_FAVORITES)
+                    notify(CAR_FAVORITES)
+                } else {
+                    refreshTabs()
+                    invalidateAccounts()
+                }
             }
+            key.startsWith("music-") -> invalidateAccounts()
             key == AndroidAutoSettings.COLUMNS -> refreshTabs()
             key == Library.HISTORY -> {
                 catalog.changed(CAR_RECENT)

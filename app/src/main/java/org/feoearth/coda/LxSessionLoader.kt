@@ -5,7 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.CancellationException
-import java.util.concurrent.CompletableFuture
+import java9.util.concurrent.CompletableFuture
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.FutureTask
 import java.util.concurrent.ScheduledFuture
@@ -129,7 +129,7 @@ internal class LxSessionLoader(
 
     private fun completed(flight: Flight): LxScriptHost? = try {
         flight.result.getNow(null)
-    } catch (error: java.util.concurrent.CompletionException) {
+    } catch (error: java9.util.concurrent.CompletionException) {
         throw error.cause ?: error
     }
 

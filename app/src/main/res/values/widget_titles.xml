@@ -1,0 +1,4 @@
+<resources>
+    <style name="WidgetTitleStandard" parent="WidgetLabel" />
+    <style name="WidgetTitleLarge" parent="WidgetLabel" />
+</resources>

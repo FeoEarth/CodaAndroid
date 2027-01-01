@@ -77,13 +77,23 @@ internal interface LyricPreferences {
     fun save(trackId: String, choice: LyricChoice)
 }
 
-internal class AndroidLyricPreferences(private val preferences: SharedPreferences) : LyricPreferences {
+internal class AndroidLyricPreferences(
+    private val preferences: SharedPreferences,
+    private val runtimePreferences: SharedPreferences = preferences,
+) : LyricPreferences {
     override var resumeHint: LyricResumeHint?
-        get() = LyricResumeHint.decode(preferences.getString("lyric-resume-hint", null))
+        get() = LyricResumeHint.decode(
+            runtimePreferences.getString("lyric-resume-hint", null)
+                ?: preferences.getString("lyric-resume-hint", null),
+        )
         set(value) {
             val encoded = value?.encode()
-            if (preferences.getString("lyric-resume-hint", null) != encoded)
-                preferences.edit().putString("lyric-resume-hint", encoded).apply()
+            if (runtimePreferences.getString("lyric-resume-hint", null) != encoded) {
+                runtimePreferences.edit().putString("lyric-resume-hint", encoded).apply()
+            }
+            if (runtimePreferences !== preferences && preferences.contains("lyric-resume-hint")) {
+                preferences.edit().remove("lyric-resume-hint").apply()
+            }
         }
     override var localNetwork: Boolean
         get() = preferences.getBoolean("lyric-local-online", false)
@@ -397,7 +407,7 @@ internal class LyricConnectivity(context: Context) {
                 scope.launch { store.networkReconnected() }
             }
         }
-        if (manager != null && runCatching { manager.registerDefaultNetworkCallback(callback) }.isSuccess) observer = callback
+        if (manager != null && runCatching { manager.observeNetworkChanges(callback) }.isSuccess) observer = callback
     }
 
     fun close() {

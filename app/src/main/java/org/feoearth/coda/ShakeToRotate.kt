@@ -99,7 +99,7 @@ internal fun ShakeToRotate(active: Boolean) {
     var held by rememberSaveable { mutableIntStateOf(SYSTEM) }
     var last by rememberSaveable { mutableLongStateOf(-2000L) }
     val configuration = LocalConfiguration.current
-    val supported = !activity.isInMultiWindowMode && configuration.smallestScreenWidthDp < 600
+    val supported = !activity.inMultiWindowCompat && configuration.smallestScreenWidthDp < 600
     fun orient(target: Int) {
         try {
             activity.requestedOrientation = target
@@ -131,7 +131,7 @@ internal fun ShakeToRotate(active: Boolean) {
                     val posture = detector.restingOrientation
                     val reverse = detector.tilt < -.2f
                     activity.runOnUiThread {
-                        if (listening && activity.hasWindowFocus() && !activity.isInMultiWindowMode) {
+                        if (listening && activity.hasWindowFocus() && !activity.inMultiWindowCompat) {
                             last = time
                             held = posture
                             activity.window.decorView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)

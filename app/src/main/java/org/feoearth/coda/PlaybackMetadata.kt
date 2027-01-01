@@ -40,13 +40,13 @@ private fun Track.withStageNames() = copy(artists = artists.map { person ->
     person.copy(aliases = person.aliases + person.stageNames())
 })
 
-private fun titleScripts(text: String): Set<Character.UnicodeScript> = buildSet {
+private fun titleScripts(text: String): Set<String> = buildSet {
     var index = 0
     while (index < text.length) {
         val codePoint = Character.codePointAt(text, index)
-        val script = Character.UnicodeScript.of(codePoint)
-        if (Character.isLetter(codePoint) && script != Character.UnicodeScript.COMMON &&
-            script != Character.UnicodeScript.INHERITED && script != Character.UnicodeScript.UNKNOWN) {
+        val script = scriptName(codePoint)
+        if (Character.isLetter(codePoint) && script != "COMMON" &&
+            script != "INHERITED" && script != "UNKNOWN") {
             add(script)
         }
         index += Character.charCount(codePoint)

@@ -3,11 +3,14 @@
 package org.feoearth.coda
 
 import android.os.Build
+import android.view.KeyEvent as AndroidKeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.clickable
@@ -43,6 +46,11 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.nativeKeyCode
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -134,7 +142,7 @@ private fun CommentPlatformBar(
                 val label = provider.label
                 Box(Modifier.size(36.dp).clip(CircleShape)
                     .background(Color.White.copy(alpha = if (selected) .18f else 0f))
-                    .selectable(selected, state.enabled(active, store.isSubmitting), role = Role.Tab) { onSelect(provider) }
+                    .tvControlOutline(CircleShape).selectable(selected, state.enabled(active, store.isSubmitting), role = Role.Tab) { onSelect(provider) }
                     .semantics {
                         contentDescription = label
                         if (state.description.isNotEmpty()) stateDescription = state.description
@@ -155,6 +163,7 @@ private fun SongCommentsContent(
     val showComposer = store.supportsPost && access.canParticipate && !store.isUnavailable
     val density = LocalDensity.current
     val focus = LocalFocusManager.current
+    val tv = LocalTvEnvironment.current.active
     val keyboard = LocalSoftwareKeyboardController.current
     val editor = remember { FocusRequester() }
     val postToast = rememberCodaToast()
@@ -176,7 +185,7 @@ private fun SongCommentsContent(
 
     BackHandler(active && editorFocused && dockedKeyboard) {
         keyboard?.hide()
-        focus.clearFocus()
+        if (!tv) focus.clearFocus()
     }
     LaunchedEffect(store, active) {
         if (active) store.open()
@@ -205,7 +214,7 @@ private fun SongCommentsContent(
         if (store.sent != lastSent) {
             lastSent = store.sent
             if (active) {
-                focus.clearFocus()
+                if (!tv) focus.clearFocus()
                 keyboard?.hide()
                 list.requestScrollToItem(0)
                 postToast("评论已发送")
@@ -266,7 +275,7 @@ private fun SongCommentsContent(
                     if (providers.size > 1) {
                         CommentPlatformBar(store, providers, platformScroll, active) { target ->
                             if (store.select(target) && editorFocused) {
-                                focus.clearFocus()
+                                if (!tv) focus.clearFocus()
                                 keyboard?.hide()
                             }
                         }
@@ -314,7 +323,7 @@ private fun CommentOrder(store: SongCommentsStore, modifier: Modifier, active: B
         Row(Modifier.fillMaxSize()) {
             SongCommentSort.entries.forEach { option ->
                 val selected = store.sort == option
-                Box(Modifier.weight(1f).fillMaxHeight().selectable(selected, enabled, role = Role.Tab) {
+                Box(Modifier.weight(1f).fillMaxHeight().tvControlOutline().selectable(selected, enabled, role = Role.Tab) {
                     onSort(option)
                 }, contentAlignment = Alignment.Center) {
                     Text(option.title, maxLines = 1, style = CommentCaption.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium),
@@ -335,13 +344,13 @@ private fun CommentsList(
     val canReply = store.supportsPost && access.canParticipate
     val canLike = store.supportsLike && access.canParticipate
     val refresh = rememberPullToRefreshState()
-    val locale = LocalConfiguration.current.locales[0]
+    val locale = androidx.core.os.ConfigurationCompat.getLocales(LocalConfiguration.current)[0] ?: java.util.Locale.getDefault()
     val dateFormat = remember(locale) { DateFormat.getDateInstance(DateFormat.MEDIUM, locale) }
     val numbers = remember(locale) { NumberFormat.getIntegerInstance(locale) }
     Box(modifier.pullToRefresh(isRefreshing = store.isRefreshing, state = refresh, enabled = active && refreshEnabled,
         onRefresh = { store.reload(pull = true) })) {
         val keyboardScroll = if (draggingKeyboard) Modifier.imeNestedScroll() else Modifier
-        LazyColumn(Modifier.fillMaxSize().then(keyboardScroll), state = list, userScrollEnabled = active, overscrollEffect = null,
+        LazyColumn(Modifier.fillMaxSize().then(keyboardScroll).tvListNavigation(list), state = list, userScrollEnabled = active, overscrollEffect = null,
             contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             if (store.comments.isEmpty()) item(key = "comments-status") {
                 Column(Modifier.fillMaxWidth().heightIn(min = 140.dp), horizontalAlignment = Alignment.CenterHorizontally,
@@ -407,6 +416,8 @@ private fun CommentRow(
     canLike: Boolean, canReply: Boolean, submitting: Boolean, onLike: () -> Unit, onReply: () -> Unit, onDelete: () -> Unit,
 ) {
 
+    val tv = LocalTvEnvironment.current.active
+    var rowFocused by remember { mutableStateOf(false) }
     val hasMenu = interactive && (canReply || own)
     val showingMenu = rememberCodaMenuState(hasMenu)
     val openMenu = if (hasMenu) Modifier.pointerInput(comment.id, showingMenu) {
@@ -417,8 +428,25 @@ private fun CommentRow(
             true
         }
     } else Modifier
+    val tvRowMod = if (tv) {
+        Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .then(if (rowFocused) Modifier.border(1.5.dp, Color.White.copy(alpha = 0.65f), RoundedCornerShape(12.dp)) else Modifier)
+            .onFocusChanged { rowFocused = it.isFocused }
+            .onPreviewKeyEvent { event ->
+                if (hasMenu && event.type == KeyEventType.KeyDown &&
+                    event.key.nativeKeyCode == AndroidKeyEvent.KEYCODE_MENU &&
+                    event.nativeKeyEvent.repeatCount == 0
+                ) {
+                    showingMenu.open()
+                    true
+                } else false
+            }
+            .focusable(interactive)
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+    } else Modifier
     Box(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().then(openMenu), verticalAlignment = Alignment.Top,
+        Row(Modifier.fillMaxWidth().then(tvRowMod).then(openMenu), verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             CommentAvatar(comment.user.avatarUrl)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -436,7 +464,7 @@ private fun CommentRow(
                     val tint = Color.White.copy(alpha = alpha)
                     val action = if (comment.liked) "取消点赞" else "点赞评论"
                     Row(Modifier.sizeIn(minWidth = 44.dp, minHeight = 34.dp).clip(RoundedCornerShape(8.dp))
-                        .clickable(enabled = interactive && canLike && !busy, role = Role.Button, onClickLabel = action, onClick = onLike),
+                        .tvControlOutline().clickable(enabled = interactive && canLike && !busy, role = Role.Button, onClickLabel = action, onClick = onLike),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
                         Text(count, style = CommentCaption, color = tint)
                         Icon(if (comment.liked) PlayerIcons.CommentLiked else PlayerIcons.CommentLike, null, Modifier.size(14.dp), tint = tint)
@@ -451,7 +479,7 @@ private fun CommentRow(
                         .background(Color.White.copy(alpha = .06f), RoundedCornerShape(8.dp)).padding(12.dp),
                         style = CommentSecondary, color = Color.White.copy(alpha = .55f))
                 }
-                if (canReply) Box(Modifier.clickable(enabled = interactive && !submitting, role = Role.Button, onClick = onReply)) {
+                if (canReply) Box(Modifier.tvControlOutline().clickable(enabled = interactive && !submitting, role = Role.Button, onClick = onReply)) {
                     Text("回复", style = ReplyButton, color = Color.White.copy(alpha = .50f))
                 }
             }
@@ -484,11 +512,44 @@ private fun CommentComposer(
 ) {
     if (!store.canWrite) {
         Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
-            .background(Color.White.copy(alpha = .10f)).clickable(enabled = active, role = Role.Button, onClick = onLogin),
+            .background(Color.White.copy(alpha = .10f)).tvControlOutline().clickable(enabled = active, role = Role.Button, onClick = onLogin),
             contentAlignment = Alignment.Center) {
             Text("登录后参与评论", style = CommentBody.copy(fontWeight = FontWeight.Medium), color = Color.White)
         }
         return
+    }
+    val bridge = LocalTvRemoteInputBridge.current
+    var editorFocused by remember { mutableStateOf(false) }
+    val composerTargetId = remember(store) { "comment-composer:${System.identityHashCode(store)}" }
+    val replyLabel = store.replyingTo?.let { "回复 @${it.user.nickname}" } ?: "发表歌曲评论"
+    LaunchedEffect(editorFocused, active, store.draft, replyLabel, bridge) {
+        if (bridge != null) {
+            if (editorFocused && active) {
+                bridge.focus(
+                    TvInputTarget(
+                        id = composerTargetId,
+                        label = replyLabel,
+                        value = store.draft,
+                        submitLabel = if (store.replyingTo == null) "发送评论" else "发送回复",
+                        isSecret = false,
+                        onValue = store::edit,
+                        onSubmit = {
+                            store.edit(it)
+                            if (it.isNotBlank() && !store.isSubmitting) store.send()
+                        },
+                    ),
+                )
+            } else {
+                bridge.blur(composerTargetId)
+            }
+            CodaApplication.currentOrNull()?.tvConnect?.notifyInputFocusChanged()
+        }
+    }
+    DisposableEffect(bridge, composerTargetId) {
+        onDispose {
+            bridge?.blur(composerTargetId)
+            CodaApplication.currentOrNull()?.tvConnect?.notifyInputFocusChanged()
+        }
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp)) {
         store.replyingTo?.let { reply ->
@@ -496,7 +557,7 @@ private fun CommentComposer(
                 Text("回复 @${reply.user.nickname}", Modifier.weight(1f), style = CommentCaption,
                     color = Color.White.copy(alpha = .65f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Box(Modifier.size(if (compact) 24.dp else 32.dp).clip(CircleShape)
-                    .clickable(enabled = active && !store.isSubmitting, role = Role.Button, onClick = store::cancelReply),
+                    .tvControlOutline(CircleShape).clickable(enabled = active && !store.isSubmitting, role = Role.Button, onClick = store::cancelReply),
                     contentAlignment = Alignment.Center) {
                     Icon(PlayerIcons.CancelReply, "取消回复", Modifier.size(16.dp), tint = Color.White.copy(alpha = .60f))
                 }
@@ -506,7 +567,10 @@ private fun CommentComposer(
             val padding = if (compact) 8.dp else 12.dp
             BasicTextField(value = store.draft, onValueChange = store::edit,
                 modifier = Modifier.weight(1f).background(Color.White.copy(alpha = .09f), RoundedCornerShape(12.dp))
-                    .focusRequester(editor).onFocusChanged { onFocus(it.isFocused) },
+                    .focusRequester(editor).tvControlOutline().tvFieldNavigation(compact || '\n' !in store.draft).onFocusChanged {
+                        editorFocused = it.isFocused
+                        onFocus(it.isFocused)
+                    },
                 enabled = active, readOnly = store.isSubmitting, minLines = 1, maxLines = if (compact) 1 else 4,
                 textStyle = CommentBody.copy(color = Color.White.copy(alpha = .90f)), cursorBrush = SolidColor(Color.White),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
@@ -519,7 +583,7 @@ private fun CommentComposer(
                 })
             val enabled = active && !store.isSubmitting && store.draft.isNotBlank()
             Box(Modifier.size(42.dp).clip(CircleShape).background(Color.White.copy(alpha = .15f))
-                .clickable(enabled = enabled, role = Role.Button, onClick = store::send), contentAlignment = Alignment.Center) {
+                .tvControlOutline(CircleShape).clickable(enabled = enabled, role = Role.Button, onClick = store::send), contentAlignment = Alignment.Center) {
                 if (store.isSubmitting) CommentProgress()
                 else Icon(PlayerIcons.SendComment, if (store.replyingTo == null) "发送评论" else "发送回复", Modifier.size(17.dp),
                     tint = Color.White.copy(alpha = if (enabled) 1f else .40f))
@@ -536,7 +600,7 @@ private fun CommentProgress() {
 @Composable
 private fun CommentAction(text: String, enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(8.dp))
-        .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 12.dp),
+        .tvControlOutline().clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center) {
         Text(text, style = CommentBody, color = Color.White.copy(alpha = if (enabled) 1f else .50f))
     }

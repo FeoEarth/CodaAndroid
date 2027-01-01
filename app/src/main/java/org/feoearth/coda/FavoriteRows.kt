@@ -29,7 +29,7 @@ import androidx.compose.ui.unit.sp
 internal fun PlaylistControl(
     icon: ImageVector, label: String, player: Boolean, enabled: Boolean = true, click: () -> Unit,
 ) {
-    Box(Modifier.size(44.dp).clip(CircleShape).clickable(null, pressIndication(PressFeedback.Action),
+    Box(Modifier.size(44.dp).clip(CircleShape).tvControlOutline(CircleShape).clickable(null, pressIndication(PressFeedback.Action),
         enabled = enabled, role = Role.Button, onClick = click), contentAlignment = Alignment.Center) {
         val control = Modifier.size(36.dp).graphicsLayer { alpha = if (enabled) 1f else .38f }
         if (player) {

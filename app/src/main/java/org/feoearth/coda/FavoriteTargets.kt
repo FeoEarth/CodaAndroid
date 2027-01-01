@@ -68,6 +68,7 @@ private fun FavoriteTarget(
 ) {
     val pending = actions.pending == (entry?.let { "list:${it.playlistHandle}" } ?: "likes") || loading && included == null
     val focus = LocalFocusManager.current
+    val tv = LocalTvEnvironment.current.active
     val view = LocalView.current
     val title = display?.title?.takeIf { it.isNotBlank() } ?: LikesTitle
     val state = when {
@@ -89,9 +90,9 @@ private fun FavoriteTarget(
         else -> detail
     }
     val action = Modifier.semantics { stateDescription = state }
-        .clickable(enabled = permitted && !pending && !library.busy && !actions.working,
+        .tvControlOutline().clickable(enabled = permitted && !pending && !library.busy && !actions.working,
             role = Role.Button, onClickLabel = label) {
-            focus.clearFocus()
+            if (!tv) focus.clearFocus()
             if (included != null) view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
             // A liked-list cover is presentation only. Its mutation must still target likes.
             actions.select(entry, included)

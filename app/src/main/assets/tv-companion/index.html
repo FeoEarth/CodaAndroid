@@ -1,0 +1,928 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="referrer" content="no-referrer">
+  <title>Coda · 电视遥控</title>
+  <link rel="stylesheet" href="/style.css?v=9">
+</head>
+<body data-section="remote" data-paired="false" data-drawer="closed" data-player="closed">
+  <svg width="0" height="0" class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M6 4.4Q6 2.3 7.9 3.5L20.1 11Q22 12 20.1 13L7.9 20.5Q6 21.7 6 19.6Z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M5 4Q5 3 6 3H9Q10 3 10 4V20Q10 21 9 21H6Q5 21 5 20ZM14 4Q14 3 15 3H18Q19 3 19 4V20Q19 21 18 21H15Q14 21 14 20Z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="M1 5.3Q1 4 2.4 4.8L11.7 11V5.3Q11.7 4 13.1 4.8L22.3 11Q23.9 12 22.3 13L13.1 19.2Q11.7 20 11.7 18.7V13L2.4 19.2Q1 20 1 18.7Z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-note" viewBox="0 0 24 24"><path d="M9 5.5Q9 4.5 10 4.3L20 2Q21.5 1.7 21.5 3V16Q21.5 19.4 17.5 20C13.8 20.7 12.8 16.3 16 15.3L19.6 14.4V7L11 9V18C11 21 6.8 22.5 4.8 21.5C2.4 20.2 3.5 17.1 6 16.8L9 16.1Z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><path d="M3 12a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0-3.6 0M10.2 12a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0-3.6 0M17.4 12a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0-3.6 0" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-lyrics" viewBox="0 0 24 24"><path d="M5.5 4H19Q21 4 21 6V15Q21 17 19 17H11L6 21V17H5Q3 17 3 15V6Q3 4 5.5 4ZM8 11.5l1.2-3H8m6 3 1.2-3H14" /></symbol>
+    <symbol id="i-queue" viewBox="0 0 24 24"><path d="M8 5H21M8 12H21M8 19H21M3 5h.6M3 12h.6M3 19h.6" /></symbol>
+    <symbol id="i-listnext" viewBox="0 0 24 24"><path d="M3 6h18M3 12h9M3 18h9M16 11l6 4-6 4Z" /></symbol>
+    <symbol id="i-listadd" viewBox="0 0 24 24"><path d="M3 6h18M3 12h9M3 18h8M18 12v8m-4-4h8" /></symbol>
+    <symbol id="i-full" viewBox="0 0 24 24"><path d="M4 10V4H10M14 4h6v6M4 14v6h6M14 20h6v-6" /></symbol>
+    <symbol id="i-collapse" viewBox="0 0 24 24"><path d="M3 9h6V3M15 3v6h6M3 15h6v6M15 21v-6h6" /></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" /></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" /></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="M5 15l7-7 7 7" /></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M5 9l7 7 7-7" /></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16" /></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></symbol>
+    <symbol id="i-remote" viewBox="0 0 24 24"><path d="M9 2h6q2 0 2 2v16q0 2-2 2H9q-2 0-2-2V4q0-2 2-2M10 8a2 2 0 1 0 4 0a2 2 0 1 0-4 0m.5 6h.1m2.8 0h.1m-3 3h.1m2.8 0h.1" /></symbol>
+    <symbol id="i-tv" viewBox="0 0 24 24"><path d="M4 4h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V6q0-2 2-2ZM8 21h8" /></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 2l3.1 6.4 7 1-5.1 5 1.2 7-6.2-3.3-6.2 3.3 1.2-7-5.1-5 7-1Z" /></symbol>
+    <symbol id="i-tune" viewBox="0 0 24 24"><path d="M3 6h10m5 0h3M3 12h3m5 0h10M3 18h10m5 0h3"/><circle cx="15.5" cy="6" r="2.25"/><circle cx="8.5" cy="12" r="2.25"/><circle cx="15.5" cy="18" r="2.25"/></symbol>
+    <symbol id="i-cursor" viewBox="0 0 24 24"><path d="M4 3l16.5 10.7-7.6.9L9 21.5Z" fill="currentColor" stroke-width="1.6"/></symbol>
+    <symbol id="i-recenter" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/><circle cx="12" cy="12" r="1" fill="currentColor"/></symbol>
+    <symbol id="i-keyboard" viewBox="0 0 24 24"><path d="M3 5h18q1 0 1 1v12q0 1-1 1H3q-1 0-1-1V6q0-1 1-1ZM6 9h.2M10 9h.2M14 9h.2M18 9h.2M6 12h.2M10 12h.2M14 12h.2M18 12h.2M8 15h8" /></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><path d="M18 10.5A7.5 7.5 0 1 1 3 10.5a7.5 7.5 0 1 1 15 0ZM16 16l5 5" /></symbol>
+    <symbol id="i-library" viewBox="0 0 24 24"><path d="M4 4v16M8 4v16M13 5l4-1 4 15-4 1Z" /></symbol>
+    <symbol id="i-plugins" viewBox="0 0 24 24"><path d="M4 4h6v6H4ZM4 14h6v6H4ZM14 14h6v6h-6ZM17 3v8m-4-4h8" /></symbol>
+    <symbol id="i-account" viewBox="0 0 24 24"><circle cx="10" cy="7" r="4"/><path d="M2 21v-2a8 6 0 0 1 15-3M17 10h6m-3-3v6"/></symbol>
+    <symbol id="i-person" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M3 21v-2a9 6 0 0 1 18 0v2Z"/></symbol>
+    <symbol id="i-import" viewBox="0 0 24 24"><path d="M6 9H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2h-2M12 2v13m-5-5 5 5 5-5"/></symbol>
+    <symbol id="i-drive" viewBox="0 0 24 24"><rect x="2" y="12" width="20" height="8" rx="3"/><path d="m2 15 3-9q.5-2 3-2h8q2.5 0 3 2l3 9M16 16h.1M19 16h.1"/></symbol>
+    <symbol id="i-logs" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M6 9h.1M10 9h8M6 15h.1M10 15h8"/></symbol>
+    <symbol id="i-sound" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M10 8v8l6-4Z"/></symbol>
+    <symbol id="i-done" viewBox="0 0 24 24"><path d="m5 12 5 5L20 7"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M9.5 4l.7-2h3.6l.7 2 2.3 1.3 2.2-.4 1.8 3.2-1.5 1.7v4.4l1.5 1.7-1.8 3.2-2.2-.4-2.3 1.3-.7 2h-3.6l-.7-2-2.3-1.3-2.2.4-1.8-3.2 1.5-1.7V9.8L3.2 8.1 5 4.9l2.2.4ZM8.5 12a3.5 3.5 0 1 0 7 0 3.5 3.5 0 1 0-7 0" /></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M2.5 11 12 3l9.5 8m-17-1v10h5v-6h5v6h5V10" /></symbol>
+    <symbol id="i-volume" viewBox="0 0 24 24"><path d="M2 9h4l5-4v14l-5-4H2ZM14.5 9a4.2 4.2 0 0 1 0 6M17 6a8 8 0 0 1 0 12M19.7 3a12 12 0 0 1 0 18" /></symbol>
+    <symbol id="i-quiet" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3ZM15 9a4.2 4.2 0 0 1 0 6" /></symbol>
+    <symbol id="i-shuffle" viewBox="0 0 24 24"><path d="M3 6c8 0 9 12 15 12h3l-3-3m3 3-3 3M3 18c3 0 4-1 6-3.5m5.5-6C16.1 6.5 17 6 21 6l-3-3m3 3-3 3" /></symbol>
+    <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M3 12v-1q0-5 5-5h13l-3-3m3 3-3 3M21 12v1q0 5-5 5H3l3 3m-3-3 3-3" /></symbol>
+    <symbol id="i-message" viewBox="0 0 24 24"><path d="M4 4h16q1 0 1 1v11q0 1-1 1h-8l-5 4v-4H4q-1 0-1-1V5q0-1 1-1ZM7 9h10M7 13h6" /></symbol>
+    <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8m0-5v5h5m4-1v5l4 2" /></symbol>
+    <symbol id="i-downloads" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5" /></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 14v6h16v-6" /></symbol>
+    <symbol id="i-local" viewBox="0 0 24 24"><path d="M3 6h7l2 2h9v12H3Z" /></symbol>
+    <symbol id="i-wave" viewBox="0 0 24 24"><path d="M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4" /></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20.5 9A9 9 0 1 0 21 14m-.5-11v6H15" /></symbol>
+    <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M2 8a15 15 0 0 1 20 0M5.5 12a10 10 0 0 1 13 0M9 16a4.5 4.5 0 0 1 6 0M12 19h.01" /></symbol>
+    <symbol id="i-locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3"/></symbol>
+    <symbol id="i-prev" viewBox="0 0 24 24"><use href="#i-next" transform="translate(24 0) scale(-1 1)"/></symbol>
+    <symbol id="sleeve" viewBox="0 0 512 512">
+      <defs>
+        <linearGradient id="dusk" x1="0" x2=".19" y1="0" y2="1">
+          <stop stop-color="#121e3f"/><stop offset=".57" stop-color="#5394a1"/><stop offset="1" stop-color="#74cac4"/>
+        </linearGradient>
+        <radialGradient id="halo"><stop stop-color="#ffc956" stop-opacity=".38"/><stop offset="1" stop-color="#ffda7e" stop-opacity="0"/></radialGradient>
+        <linearGradient id="sun" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#ffed9b"/><stop offset="1" stop-color="#ffca50"/></linearGradient>
+      </defs>
+      <path fill="url(#dusk)" d="M0 0H512V512H0Z"/>
+      <circle cx="164" cy="210" r="191" fill="url(#halo)"/>
+      <circle cx="164" cy="210" r="94" fill="url(#sun)"/>
+      <path d="M0 264C77 284 97 252 178 264S322 182 408 213S492 268 512 264V512H0Z" fill="#122142" opacity="0.12"/>
+      <path d="M0 279C77 294 97 267 178 284S322 197 408 233S492 283 512 279V512H0Z" fill="#122142" opacity="0.14"/>
+      <path d="M0 294C77 305 97 282 178 303S322 212 408 252S492 298 512 294V512H0Z" fill="#122142" opacity="0.16"/>
+      <path d="M0 309C77 317 97 297 178 321S322 227 408 270S492 313 512 309V512H0Z" fill="#122142" opacity="0.18"/>
+      <path d="M0 324C77 332 97 312 178 336S322 242 408 285S492 328 512 324V512H0Z" fill="#122142" opacity="0.20"/>
+      <path d="M0 339C77 349 97 327 178 349S322 257 408 298S492 343 512 339V512H0Z" fill="#122142" opacity="0.21"/>
+      <path d="M0 354C77 368 97 342 178 360S322 272 408 309S492 358 512 354V512H0Z" fill="#122142" opacity="0.23"/>
+      <path d="M0 369C77 388 97 357 178 370S322 287 408 319S492 373 512 369V512H0Z" fill="#122142" opacity="0.25"/>
+      <path d="M0 384C77 408 97 372 178 380S322 302 408 329S492 388 512 384V512H0Z" fill="#122142" opacity="0.27"/>
+      <path d="M0 399C77 428 97 387 178 390S322 317 408 339S492 403 512 399V512H0Z" fill="#122142" opacity="0.29"/>
+      <path d="M0 414C77 445 97 402 178 403S322 332 408 352S492 418 512 414V512H0Z" fill="#122142" opacity="0.31"/>
+      <path d="M0 429C77 461 97 417 178 417S322 347 408 366S492 433 512 429V512H0Z" fill="#122142" opacity="0.33"/>
+      <path d="M0 444C77 474 97 432 178 434S322 362 408 383S492 448 512 444V512H0Z" fill="#122142" opacity="0.35"/>
+      <path d="M0 459C77 485 97 447 178 453S322 377 408 402S492 463 512 459V512H0Z" fill="#122142" opacity="0.37"/>
+      <path d="M0 474C77 495 97 462 178 473S322 392 408 422S492 478 512 474V512H0Z" fill="#122142" opacity="0.39"/>
+      <text x="32" y="58" font-family="Arial,sans-serif" font-weight="600" font-size="23" letter-spacing="8" fill="#fff">CODA</text>
+    </symbol>
+  </svg>
+
+  <!-- Subtle Coda MainWindowAmbientBackground across workspace -->
+  <div id="window-ambient" aria-hidden="true"><img id="window-ambient-img" alt="" hidden></div>
+
+  <div class="app-shell">
+    <!-- Desktop Floating Liquid Glass Sidebar (3 primary workspaces like original Coda) -->
+    <aside id="sidebar" aria-label="主导航">
+      <div class="brand-row"><b>Coda</b><span class="tv-wordmark">TV</span></div>
+      <nav class="side-nav" aria-label="主工作区">
+        <button type="button" data-tab="remote" class="active" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-remote"/></svg><span>遥控器</span></button>
+        <button type="button" data-tab="discover"><svg class="icon" aria-hidden="true"><use href="#i-library"/></svg><span>音乐库</span></button>
+        <button type="button" data-tab="manage"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg><span>设置</span><span id="sidebar-pending-badge" class="badge" hidden></span></button>
+      </nav>
+      <div class="sidebar-quick" aria-label="快捷入口">
+        <div class="nav-group">当前播放</div>
+        <button type="button" class="side-sub-btn" id="side-open-lyrics"><svg class="icon" aria-hidden="true"><use href="#i-lyrics"/></svg><span>歌词面板</span></button>
+        <button type="button" class="side-sub-btn" id="side-open-queue"><svg class="icon" aria-hidden="true"><use href="#i-queue"/></svg><span>待播队列</span></button>
+        <button type="button" class="side-sub-btn" id="side-open-player"><svg class="icon" aria-hidden="true"><use href="#i-full"/></svg><span>全屏播放</span></button>
+      </div>
+      <div class="sidebar-footer">
+        <div id="sidebar-meta-route"></div>
+        <button type="button" id="btn-open-pair-side">
+          <svg class="icon" aria-hidden="true"><use href="#i-tv"/></svg><span><b id="sidebar-tv-name">Coda TV</b><small class="conn-pill" id="sidebar-conn-status">未连接</small></span><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Primary Content Stage -->
+    <main class="main-stage">
+      <header class="page-head">
+        <h1><span id="section-title">遥控器</span><span id="remote-tv-name">Coda TV</span></h1>
+        <button type="button" class="icon-btn" id="btn-browse" aria-label="搜索点歌" title="搜索点歌"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span>搜索点歌</span><kbd>⌘ K</kbd></button>
+        <button type="button" id="btn-mobile-approvals" class="pill-btn" hidden>待确认 <span id="mobile-pending-count"></span></button>
+        <button type="button" class="icon-btn" aria-label="向电视输入文字" title="向电视输入文字" data-action="keyboard"><svg class="icon" aria-hidden="true"><use href="#i-keyboard"/></svg><span>电视输入</span></button>
+        <button type="button" id="btn-open-pair"><svg class="icon" aria-hidden="true"><use href="#i-tv"/></svg><span id="mobile-tv-name">Coda TV</span><span class="conn-pill" id="mobile-conn-status">未连接</span></button>
+      </header>
+
+      <!-- WORKSPACE 1: Dedicated Apple TV Siri Remote (100% focused on remote ergonomics) -->
+      <section class="tab-panel active" id="panel-remote" data-panel="remote" aria-label="Coda 电视遥控">
+        <div class="remote-console" id="subpane-pad">
+          <div class="pad-stack">
+          <div class="remote-pad-head">
+            <div class="pointer-modes" role="group" aria-label="遥控模式">
+              <button type="button" data-pointer-mode="pad" aria-pressed="true">触控板</button>
+              <button type="button" data-pointer-mode="touch" aria-pressed="false">触控指针</button>
+              <button type="button" data-pointer-mode="air" aria-pressed="false">空中指针</button>
+            </div>
+            <button type="button" class="icon-btn" id="pointer-options" title="指针设置" aria-label="指针设置"><svg class="icon" aria-hidden="true"><use href="#i-tune"/></svg></button>
+            <button type="button" id="btn-key-guide" title="遥控快捷键与电视选项" aria-label="遥控快捷键与电视选项"><svg class="icon" aria-hidden="true"><use href="#i-keyboard"/></svg>快捷键</button>
+          </div>
+          <div id="tv-touchpad" class="touchpad" role="group" aria-label="滑动控制方向，轻点确认，长按打开菜单">
+            <span id="pad-glow" aria-hidden="true"></span>
+            <span class="pad-axis-guide" aria-hidden="true"></span>
+            <span class="pad-edge-flash" aria-hidden="true"></span>
+            <button type="button" class="icon-btn pad-edge" aria-label="向上" title="向上" data-direction="up"><svg class="icon" aria-hidden="true"><use href="#i-up"/></svg></button>
+            <button type="button" class="icon-btn pad-edge" aria-label="向左" title="向左" data-direction="left"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></button>
+            <button type="button" class="icon-btn pad-edge" aria-label="向右" title="向右" data-direction="right"><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
+            <button type="button" class="icon-btn pad-edge" aria-label="向下" title="向下" data-direction="down"><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></button>
+            <button type="button" id="pad-center-ring" data-direction="center" aria-label="确认" title="轻点确认 · 长按菜单"><span class="pad-center-dot" aria-hidden="true"></span></button>
+            <div id="touchpad-status" aria-live="polite">滑动 · 轻点 · 长按</div>
+          </div>
+
+          <div id="pointer-surface" class="touchpad" hidden>
+            <button type="button" id="pointer-center"><svg class="icon" aria-hidden="true"><use href="#i-recenter"/></svg><span>居中</span></button>
+            <button type="button" id="pointer-pad" aria-label="指针点击，按住打开菜单">
+              <span class="pointer-emblem"><svg class="icon" aria-hidden="true"><use href="#i-cursor"/></svg></span>
+              <span id="pointer-hint" role="status"></span>
+            </button>
+            <div id="pointer-scroll" aria-hidden="true"></div>
+          </div>
+          </div>
+
+          <div class="pad-actions">
+            <button type="button" class="pad-key" aria-label="返回" title="返回" data-key="back"><span class="key-orb"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></span><span>返回</span></button>
+            <button type="button" class="pad-key" aria-label="长按确认键" title="长按确认键" data-key="long_center"><span class="key-orb"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></span><span>长按</span></button>
+            <button type="button" class="pad-key" aria-label="菜单" title="菜单" data-key="menu"><span class="key-orb"><svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg></span><span>菜单</span></button>
+            <button type="button" class="pad-key" aria-label="首页" title="首页" data-key="home"><span class="key-orb"><svg class="icon" aria-hidden="true"><use href="#i-home"/></svg></span><span>首页</span></button>
+          </div>
+
+          <div class="remote-footer-controls">
+            <div class="quick-nav-row" role="group" aria-label="切换电视页面">
+              <span><svg class="icon" aria-hidden="true"><use href="#i-tv"/></svg>电视</span>
+              <button type="button" data-nav="home">推荐</button>
+              <button type="button" data-nav="explore">探索</button>
+              <button type="button" data-nav="library">音乐库</button>
+              <button type="button" id="btn-quick-player" aria-pressed="false">播放中</button>
+            </div>
+            <div class="remote-vol-pill" role="group" aria-label="电视音量快捷调节">
+              <button type="button" class="icon-btn" id="remote-vol-down" aria-label="降低音量" title="降低音量"><svg class="icon" aria-hidden="true"><use href="#i-quiet"/></svg></button>
+              <span id="remote-vol-pct" aria-live="off">0%</span>
+              <button type="button" class="icon-btn" id="remote-vol-up" aria-label="提高音量" title="提高音量"><svg class="icon" aria-hidden="true"><use href="#i-volume"/></svg></button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- WORKSPACE 2: Music Library & Search Casting -->
+      <section class="tab-panel" id="panel-discover" data-panel="discover" aria-label="音乐库">
+        <div class="search-block">
+          <form id="catalog-search-form" class="search-bar-form">
+            <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><input type="search" id="catalog-search-input" placeholder="搜索歌曲、歌手、专辑或歌单" aria-label="搜索音乐" autocomplete="off" required>
+            <select id="catalog-search-provider" aria-label="搜索平台">
+              <option value="all">全部平台</option>
+              <option value="local">本地音乐</option>
+            </select>
+            <button type="submit" class="primary-btn" id="btn-catalog-search">搜索</button>
+            <button type="button" class="icon-btn" id="btn-clear-search" aria-label="清除搜索" title="清除搜索" hidden><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+          </form>
+
+          <div id="search-results" hidden>
+            <div class="segmented-bar" role="tablist" aria-label="搜索结果分类" data-tablist="search">
+              <button type="button" class="seg-btn" role="tab" id="tab-search-songs" aria-selected="true" data-search-tab="songs">单曲 <span id="search-songs-count"></span></button>
+              <button type="button" class="seg-btn" role="tab" id="tab-search-playlists" aria-selected="false" data-search-tab="playlists">歌单 <span id="search-playlists-count"></span></button>
+              <button type="button" class="seg-btn" role="tab" id="tab-search-albums" aria-selected="false" data-search-tab="albums">专辑 <span id="search-albums-count"></span></button>
+            </div>
+
+            <div class="search-pane" role="tabpanel" id="search-pane-songs" aria-labelledby="tab-search-songs">
+              <div class="item-list tall-list" id="search-songs-list">
+                <div class="empty-note">输入关键词开始搜索并一键点歌上电视</div>
+              </div>
+            </div>
+            <div class="search-pane" role="tabpanel" id="search-pane-playlists" aria-labelledby="tab-search-playlists" hidden>
+              <div class="entry-grid" id="search-playlists-list">
+                <div class="empty-note">搜索后可浏览并点播歌单</div>
+              </div>
+            </div>
+            <div class="search-pane" role="tabpanel" id="search-pane-albums" aria-labelledby="tab-search-albums" hidden>
+              <div class="entry-grid" id="search-albums-list">
+                <div class="empty-note">搜索后可浏览并点播专辑</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="glass-card collection-drawer" id="collection-detail-card" hidden>
+          <div class="collection-head">
+            <div class="collection-cover-wrap">
+              <img id="collection-cover" alt="" hidden>
+              <div class="np-cover-placeholder" id="collection-cover-empty"><svg class="icon" aria-hidden="true"><use href="#i-note"/></svg></div>
+            </div>
+            <div class="collection-meta">
+              <h2 id="collection-title">歌单详情</h2>
+              <div class="hint" id="collection-subtitle"></div>
+            </div>
+            <div class="row-actions">
+              <button type="button" class="primary-btn" id="btn-collection-play-all">播放全部</button>
+              <button type="button" class="pill-btn" id="btn-collection-append-all">全部待播</button>
+              <button type="button" class="ghost-btn" id="btn-collection-close">收起</button>
+            </div>
+          </div>
+          <div class="item-list tall-list" id="collection-tracks-list"></div>
+        </div>
+
+        <div class="library-surface">
+          <div class="card-head">
+            <h2>我的音乐</h2>
+            <button type="button" class="icon-btn" id="btn-refresh-library" aria-label="刷新音乐库" title="刷新音乐库"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg></button>
+          </div>
+
+          <div class="quick-tiles" id="library-quick-tiles">
+            <button type="button" class="lib-tile" data-lib-type="favorites"><span class="tile-badge" aria-hidden="true"><svg class="icon"><use href="#i-star"/></svg></span>
+              <span class="tile-title">本地收藏</span>
+              <span class="tile-sub" id="lib-count-favorites">— 首</span>
+            </button>
+            <button type="button" class="lib-tile" data-lib-type="history"><span class="tile-badge" aria-hidden="true"><svg class="icon"><use href="#i-history"/></svg></span>
+              <span class="tile-title">最近播放</span>
+              <span class="tile-sub" id="lib-count-history">— 首</span>
+            </button>
+            <button type="button" class="lib-tile" data-lib-type="downloads"><span class="tile-badge" aria-hidden="true"><svg class="icon"><use href="#i-downloads"/></svg></span>
+              <span class="tile-title">我的下载</span>
+              <span class="tile-sub" id="lib-count-downloads">— 首</span>
+            </button>
+            <button type="button" class="lib-tile" data-lib-type="local"><span class="tile-badge" aria-hidden="true"><svg class="icon"><use href="#i-local"/></svg></span>
+              <span class="tile-title">本地音乐</span>
+              <span class="tile-sub" id="lib-count-local">浏览电视本地曲库</span>
+            </button>
+          </div>
+
+          <section id="history-section" hidden>
+            <button type="button" class="shelf-label" data-lib-type="history"><span class="tile-title">最近播放</span><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
+            <div class="history-shelf" id="history-shelf"></div>
+          </section>
+          <div id="library-daily-section" hidden>
+            <div class="section-subhead">每日推荐</div>
+            <div class="chip-row" id="library-daily-chips"></div>
+          </div>
+
+          <div id="library-playlists-container" class="library-groups"></div>
+          <div class="library-feedback">
+            <span class="hint" role="status" id="library-status" hidden></span>
+            <button type="button" class="pill-btn" id="btn-library-retry" hidden>重试</button>
+            <button type="button" class="pill-btn" id="btn-library-more" hidden>加载更多歌单</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- WORKSPACE 3: Unified TV Management (Devices / Plugins / Settings / Diagnostics) -->
+      <section class="tab-panel" id="panel-manage" data-panel="manage" aria-label="设置">
+        <header class="pref-bar">
+          <button type="button" id="pref-back" aria-label="返回设置" hidden><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></button>
+          <h2 id="pref-title" tabindex="-1">设置</h2>
+          <button type="button" class="icon-btn" aria-label="向电视输入文字" title="向电视输入文字" data-action="keyboard"><svg class="icon" aria-hidden="true"><use href="#i-keyboard"/></svg></button>
+        </header>
+
+        <!-- Manage Subpane 1: Devices & Multi-TV -->
+        <div class="manage-pane" id="panel-devices" role="region" aria-labelledby="pref-title" hidden>
+          <div class="grid-two">
+            <div class="glass-card">
+              <div class="card-head">
+                <h2>当前电视</h2>
+                <span class="hint" id="sys-app-version">版本 —</span>
+              </div>
+              <dl class="status-kv" id="sys-status-kv">
+                <div><dt>电视名称</dt><dd id="sys-tv-name">—</dd></div>
+                <div><dt>当前界面</dt><dd id="sys-route-title">—</dd></div>
+                <div><dt>局域网地址</dt><dd id="sys-lan-addrs">—</dd></div>
+                <div><dt>局域网发现 (mDNS)</dt><dd id="sys-nsd-status">—</dd></div>
+              </dl>
+              <div class="chip-row">
+                <button type="button" class="primary-btn" id="btn-refresh-pin">刷新配对码与二维码</button>
+                <button type="button" class="ghost-btn" id="btn-devices-re-pair">管理连接</button>
+              </div>
+            </div>
+
+            <div class="glass-card">
+              <div class="card-head">
+                <h2>等待确认</h2>
+                <span class="hint">请在电视上确认这些请求</span>
+              </div>
+              <div id="pending-approvals-list" class="item-list">
+                <div class="empty-note">当前没有待电视确认的敏感请求</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid-two">
+            <div class="glass-card">
+              <div class="card-head">
+                <h2>已配对设备</h2>
+                <span class="hint">移除后将立即断开其长连接</span>
+              </div>
+              <div id="paired-devices-list" class="item-list">
+                <div class="empty-note">暂无已配对设备</div>
+              </div>
+            </div>
+
+            <div class="glass-card">
+              <div class="card-head">
+                <h2>我的电视</h2>
+                <span class="hint">自动记录配对过的电视，支持快速切换</span>
+              </div>
+              <div id="multi-tv-list" class="item-list">
+                <div class="empty-note">已连接电视将自动加入此列表</div>
+              </div>
+              <form id="add-tv-form" class="stack-form">
+                <div class="form-split">
+                  <input type="text" id="add-tv-name" aria-label="电视备注名" placeholder="电视备注名（如卧室电视）" maxlength="32">
+                  <input type="url" id="add-tv-url" aria-label="电视地址" placeholder="http://192.168.1.50:48921" required>
+                </div>
+                <button type="submit" class="pill-btn full-width">添加到我的电视列表</button>
+              </form>
+            </div>
+          </div>
+        </div>
+
+        <!-- Manage Subpane 2: Plugins & Sources -->
+        <div class="manage-pane" id="panel-plugins" role="region" aria-labelledby="pref-title" hidden>
+          <div class="grid-two">
+            <div class="glass-card">
+              <div class="card-head">
+                <h2>从文件导入</h2>
+                <span class="hint">需在电视上确认</span>
+              </div>
+              <label class="dropzone" id="upload-dropzone" for="plugin-file-input">
+                <input type="file" id="plugin-file-input" class="sr-only" multiple>
+                <div class="drop-icon" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg></div>
+                <div class="drop-title">选择文件或拖放到这里</div>
+                <div class="drop-sub">支持 ZIP、JSON 和 JS。单个文件不超过 32 MiB，每次最多 16 个，合计不超过 64 MiB。</div>
+              </label>
+              <div id="selected-files-list" class="file-list"></div>
+              <button type="button" class="primary-btn full-width" id="btn-upload-files" disabled>发送到电视</button>
+            </div>
+
+            <div class="glass-card">
+              <div class="card-head">
+                <h2>从链接导入</h2>
+                <span class="hint">插件包 / 插件源 / LX 音源</span>
+              </div>
+              <form id="url-import-form" class="stack-form">
+                <input type="url" id="import-url-input" aria-label="插件或音源链接" placeholder="https://example.com/plugin.zip" required>
+                <button type="submit" class="primary-btn full-width">发送到电视</button>
+              </form>
+              <p class="security-note">请输入 HTTPS 链接。电视会显示插件信息和所需权限，确认后才会安装。</p>
+            </div>
+          </div>
+
+          <div class="glass-card">
+            <div class="card-head">
+              <h2>已安装的插件</h2>
+              <span class="hint">权限与启停变更需在电视上确认</span>
+            </div>
+            <div id="plugins-list" class="item-list">
+              <div class="empty-note">连接电视后显示已安装插件</div>
+            </div>
+          </div>
+
+          <div class="grid-two">
+            <div class="glass-card">
+              <div class="card-head"><h2>LX 自定义音源</h2></div>
+              <div id="lx-list" class="item-list">
+                <div class="empty-note">暂无自定义音源</div>
+              </div>
+            </div>
+
+            <div class="glass-card">
+              <div class="card-head"><h2>已订阅插件源</h2></div>
+              <div id="plugin-indexes-list" class="item-list">
+                <div class="empty-note">暂无已订阅插件源</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Manage Subpane 3: Settings & Accounts -->
+        <div class="manage-pane" id="panel-settings" role="region" aria-labelledby="pref-title" hidden>
+          <div id="pref-detail">
+            <section id="pref-home">
+              <h3 class="pref-caption">账号管理</h3>
+              <div id="account-cards"></div>
+              <nav id="pref-nav" aria-label="设置"></nav>
+            </section>
+            <section id="pref-accounts" hidden>
+              <h3 class="pref-caption">选择登录平台</h3>
+              <div id="accounts-list" class="pref-group"></div>
+            </section>
+            <section id="pref-import" hidden>
+                <div class="glass-card">
+                  <p class="security-note">在 Coda 设置中选择「导出登录数据到剪贴板」，将完整内容粘贴到这里。电视确认后会逐个验证账号，跳过当前账号。</p>
+                  <form id="login-transfer" class="stack-form" autocomplete="off">
+                    <input id="login-export" type="password" placeholder="粘贴 Coda 登录数据" aria-label="粘贴 Coda 登录数据" required autocomplete="off" spellcheck="false">
+                    <div class="pref-send">
+                      <button type="reset" class="ghost-btn">清空</button>
+                      <button type="submit" class="primary-btn">加密发送到电视</button>
+                    </div>
+                    <span class="hint">本页通过 <span data-transport-label>HTTP</span> 加载，请仅在可信局域网使用。发送后输入框会自动清空。</span>
+                  </form>
+                </div>
+            </section>
+            <section id="pref-sync" hidden>
+              <div class="glass-card">
+                <div class="grid-two disclosure-body">
+                  <div>
+                    <div class="card-head">
+                      <h3>从手机导入同步包</h3>
+                      <span class="hint">AES-256-GCM 传输</span>
+                    </div>
+                    <p class="security-note">在手机 Coda 的「设备与连接 → 电视互联」中导出一次性加密同步包，在此上传并输入 6 位口令即可推送配置、插件、权限与账号到电视审核。</p>
+                    <form id="bundle-import-form" class="stack-form">
+                      <input type="file" id="bundle-file-input" aria-label="选择同步包" accept=".coda-sync,.json,application/json">
+                      <input type="password" id="bundle-passphrase" aria-label="同步包口令" placeholder="输入 6 位同步包口令" autocomplete="off" required>
+                      <button type="submit" class="primary-btn full-width">加密发送同步包到电视</button>
+                    </form>
+                  </div>
+
+                  <div>
+                    <div class="card-head">
+                      <h3>导入账号凭证 JSON</h3>
+                      <span class="hint">AES-256-GCM + 电视确认</span>
+                    </div>
+                    <div class="warn-banner">
+                      此页面通过局域网 <span data-transport-label>HTTP</span> 加载。账号凭证会加密发送，建议优先通过「登录账号」扫码或使用短信登录。
+                    </div>
+                    <form id="account-import-form" class="stack-form">
+                      <input type="text" id="acc-provider" aria-label="平台标识" placeholder="平台标识（例如 netease / qq / apple）" required>
+                      <input type="text" id="acc-userid" aria-label="账号 ID" placeholder="账号 ID（userID）" required>
+                      <input type="text" id="acc-nickname" aria-label="昵称" placeholder="昵称（可选）">
+                      <textarea id="acc-credentials" aria-label="凭证 JSON" rows="3" placeholder='凭证 JSON 对象，例如 {"MUSIC_U":"..."}' required></textarea>
+                      <button type="submit" class="primary-btn full-width">加密发送并在电视端确认</button>
+                    </form>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <!-- Manage Subpane 4: TV Diagnostics & Logs -->
+        <div class="manage-pane" id="panel-diagnostics" role="region" aria-labelledby="pref-title" hidden>
+          <div class="grid-two">
+            <div class="glass-card">
+              <div class="card-head">
+                <h2>电视诊断状态</h2>
+                <button type="button" class="icon-btn" id="btn-diag-refresh" aria-label="刷新诊断状态" title="刷新诊断状态"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg></button>
+              </div>
+              <dl class="status-kv">
+                <div><dt>记录级别</dt><dd id="diag-mode-val">—</dd></div>
+                <div><dt>磁盘与缓存</dt><dd id="diag-disk-val">—</dd></div>
+                <div><dt>丢弃条数</dt><dd id="diag-dropped-val">—</dd></div>
+                <div><dt>日志访问授权</dt><dd id="diag-access-val">未授权</dd></div>
+                <div><dt>TV 运行画像</dt><dd id="diag-env-val">—</dd></div>
+              </dl>
+              <div class="settings-group">
+                <label class="setting-row">
+                  <div>
+                    <div class="setting-title">切换电视日志模式</div>
+                    <div class="setting-sub">详细诊断默认开启 15 分钟后自动恢复标准模式</div>
+                  </div>
+                  <select id="diag-mode-select">
+                    <option value="STANDARD">标准</option>
+                    <option value="DETAILED">详细诊断（15 分钟）</option>
+                    <option value="ERRORS">仅错误</option>
+                    <option value="OFF">关闭</option>
+                  </select>
+                </label>
+              </div>
+              <div class="chip-row">
+                <button type="button" class="primary-btn" id="btn-diag-request">申请电视日志授权</button>
+                <button type="button" class="ghost-btn" id="btn-diag-revoke" hidden>撤销授权</button>
+              </div>
+            </div>
+
+            <div class="glass-card">
+              <div class="card-head">
+                <h2>导出脱敏诊断包</h2>
+                <span class="hint">不含账号令牌、手机号与歌名</span>
+              </div>
+              <p class="security-note">为保护隐私，读取或下载电视诊断日志需先在电视屏幕上按遥控器确认授权（15 分钟内有效）。ZIP 诊断包包含日志正文、电视环境画像、性能汇总与网络状态。</p>
+              <div class="chip-row">
+                <button type="button" class="primary-btn" id="btn-diag-export-zip" disabled>下载诊断包 (.zip)</button>
+                <button type="button" class="pill-btn" id="btn-diag-export-jsonl" disabled>下载 JSONL</button>
+                <button type="button" class="pill-btn" id="btn-diag-export-txt" disabled>下载纯文本</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="glass-card">
+            <div class="card-head">
+              <h2>日志筛选与实时浏览</h2>
+              <span class="hint" id="diag-entries-count">授权后可浏览脱敏日志</span>
+            </div>
+            <form id="diag-filter-form" class="diag-filters">
+              <select id="diag-filter-module" aria-label="日志模块">
+                <option value="">全部模块</option>
+                <option value="TV">电视与互联</option>
+                <option value="PLAYBACK">播放</option>
+                <option value="NETWORK">网络</option>
+                <option value="PLUGINS">插件</option>
+                <option value="ACCOUNT">账号</option>
+                <option value="PERFORMANCE">性能</option>
+                <option value="APP">应用</option>
+                <option value="SYNC">同步</option>
+              </select>
+              <select id="diag-filter-level" aria-label="日志级别">
+                <option value="">全部级别</option>
+                <option value="ERROR">错误</option>
+                <option value="WARN">警告</option>
+                <option value="INFO">信息</option>
+                <option value="DEBUG">调试</option>
+              </select>
+              <input type="search" id="diag-filter-query" aria-label="搜索事件名或 TraceID" placeholder="事件名 / TraceID" autocomplete="off">
+              <button type="submit" class="pill-btn" id="btn-diag-filter" disabled>查询</button>
+            </form>
+            <div id="diag-entries-list" class="diag-list">
+              <div class="empty-note">请先点击上方「申请电视日志授权」并在电视端确认</div>
+            </div>
+            <div class="library-feedback">
+              <button type="button" class="pill-btn" id="btn-diag-more" hidden>加载更早日志</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Desktop Slide-Over Floating Liquid Glass Playback Drawer (Original Coda TabletPlaybackPanel) -->
+    <aside id="side-drawer" aria-label="歌词与待播队列面板" hidden>
+      <div class="drawer-head">
+        <div class="drawer-seg" role="tablist" data-tablist="drawer" aria-label="播放侧栏">
+          <button type="button" id="tab-drawer-queue" role="tab" data-drawer-tab="queue" aria-selected="true" aria-controls="subpane-queue">待播队列</button>
+          <button type="button" id="tab-drawer-lyrics" role="tab" data-drawer-tab="lyrics" aria-selected="false" aria-controls="subpane-lyrics">歌词</button>
+        </div>
+        <button type="button" class="icon-btn" id="btn-drawer-expand" aria-label="展开全屏播放" title="展开全屏播放"><svg class="icon" aria-hidden="true"><use href="#i-full"/></svg></button>
+        <button type="button" class="icon-btn" id="btn-drawer-close" aria-label="关闭侧栏" title="关闭侧栏"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+      </div>
+      <div id="side-drawer-body">
+        <!-- Single shared Queue & Lyrics DOM nodes (mounted here in Drawer, reparented into #np-panel-slot when Now Playing opens) -->
+        <div id="subpane-queue" role="tabpanel" aria-labelledby="tab-drawer-queue">
+          <div class="queue-head" id="queue-head">
+            <h2 id="queue-count" aria-live="polite"></h2>
+            <button type="button" class="icon-btn" id="btn-queue-find" title="搜索队列" aria-label="搜索队列" aria-controls="queue-filter" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg></button>
+            <button type="button" class="icon-btn" id="btn-queue-locate" title="定位当前歌曲" aria-label="定位当前歌曲"><svg class="icon" aria-hidden="true"><use href="#i-locate"/></svg></button>
+            <button type="button" class="ghost-btn" id="btn-clear-queue">清空待播</button>
+          </div>
+          <div id="queue-filter" hidden>
+            <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+            <input type="search" id="queue-query" aria-label="搜索队列中的歌曲或歌手" placeholder="搜索歌曲或歌手" maxlength="128" autocomplete="off">
+            <button type="button" id="btn-queue-done" class="ghost-btn">取消</button>
+          </div>
+          <div class="queue-list" id="queue-list" aria-label="电视播放队列"></div>
+          <div id="queue-pages" hidden>
+            <button type="button" class="icon-btn" id="queue-prev" aria-label="队列上一页"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></button>
+            <span id="queue-page"></span>
+            <button type="button" class="icon-btn" id="queue-next" aria-label="队列下一页"><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
+          </div>
+        </div>
+        <div id="subpane-lyrics" role="tabpanel" aria-labelledby="tab-drawer-lyrics" hidden>
+          <div class="lyrics-list" id="lyrics-list"></div>
+          <div class="record-empty" id="lyrics-empty">
+            <svg class="icon" aria-hidden="true"><use href="#i-note"/></svg><h2>暂未播放</h2>
+            <button type="button" data-action="library" class="play-library">去音乐库点歌 <svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Persistent Floating Bottom Chrome: Coda AdaptiveCapsulePlayerBar (Desktop) / PhoneDock + PhoneMiniPlayer (Mobile) -->
+    <div class="bottom-area">
+      <div id="player-bar" role="region" aria-label="正在播放控制栏">
+        <div class="bar-transport">
+          <button type="button" class="icon-btn bar-only-wide" id="bar-shuffle" aria-label="随机播放" title="随机播放"><svg class="icon" aria-hidden="true"><use href="#i-shuffle"/></svg></button>
+          <button type="button" class="icon-btn" id="mini-prev" aria-label="上一首" title="上一首"><svg class="icon" aria-hidden="true"><use href="#i-prev"/></svg></button>
+          <button type="button" class="icon-btn" id="mini-play" aria-label="播放" title="播放"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg></button>
+          <button type="button" class="icon-btn" id="mini-next" aria-label="下一首" title="下一首"><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></button>
+          <button type="button" class="icon-btn bar-only-wide" id="bar-repeat" aria-label="循环模式" title="循环模式"><svg class="icon" aria-hidden="true"><use href="#i-repeat"/></svg></button>
+        </div>
+        <div class="bar-track-zone">
+          <button type="button" id="mini-open" title="展开正在播放" aria-labelledby="mini-title mini-artist">
+            <img id="mini-art" alt="" hidden><svg class="icon" aria-hidden="true"><use href="#i-note"/></svg>
+            <span><b id="mini-title">暂未播放</b><small id="mini-artist">Coda TV</small></span>
+          </button>
+          <button type="button" class="icon-btn bar-only-wide" id="bar-favorite" aria-label="在电视上打开收藏选项" title="收藏"><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg></button>
+          <button type="button" class="icon-btn bar-only-wide" id="bar-more" aria-label="更多播放选项" title="更多"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></button>
+          <div id="mini-progress" aria-hidden="true"></div>
+        </div>
+        <div class="bar-utilities">
+          <div class="bar-volume bar-only-wide">
+            <button type="button" class="icon-btn" id="bar-vol-down" aria-label="降低音量" title="降低音量"><svg class="icon" aria-hidden="true"><use href="#i-quiet"/></svg></button>
+            <input type="range" id="bar-volume" min="0" max="100" value="50" aria-label="电视音量">
+          </div>
+          <button type="button" class="icon-btn bar-only-desktop" id="btn-drawer-lyrics" aria-label="歌词" title="歌词" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-lyrics"/></svg></button>
+          <button type="button" class="icon-btn bar-only-desktop" id="btn-drawer-queue" aria-label="待播队列" title="待播队列" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-queue"/></svg></button>
+          <button type="button" class="icon-btn bar-only-desktop" id="btn-bar-expand" aria-label="展开全屏播放" title="展开全屏播放"><svg class="icon" aria-hidden="true"><use href="#i-full"/></svg></button>
+        </div>
+      </div>
+
+      <!-- Mobile Floating 3-Tab Liquid Glass Capsule Dock (GlassTabBar.swift) -->
+      <nav class="mobile-dock" aria-label="底部导航">
+        <button type="button" data-tab="remote" class="active" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-remote"/></svg><span>遥控</span></button>
+        <button type="button" data-tab="discover"><svg class="icon" aria-hidden="true"><use href="#i-library"/></svg><span>音乐库</span></button>
+        <button type="button" data-tab="manage"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg><span>设置</span><span id="mobile-manage-dot" class="dock-dot" hidden></span></button>
+      </nav>
+    </div>
+  </div>
+
+  <!-- Independent Full-Screen Coda / Apple Music Now Playing Sheet (NowPlayingScreen.kt) -->
+  <section id="now-playing-sheet" data-np-view="cover" aria-label="正在播放" aria-modal="true" role="dialog" hidden>
+    <div id="ambient-backdrop" aria-hidden="true"><img id="ambient-image" alt="" hidden></div>
+    <div class="np-sheet-chrome">
+      <button type="button" id="btn-np-handle" aria-label="收起正在播放" title="收起正在播放"><span class="np-grabber" aria-hidden="true"></span></button>
+      <div class="np-sheet-bar">
+        <span class="np-sheet-device"><svg class="icon" aria-hidden="true"><use href="#i-tv"/></svg><span id="np-device-label">Coda TV</span></span>
+        <button type="button" class="icon-btn" id="btn-focus" aria-label="纯享全屏歌词" title="纯享全屏歌词" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-full"/></svg></button>
+        <button type="button" class="icon-btn" id="btn-np-close" aria-label="收起正在播放" title="收起正在播放"><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></button>
+      </div>
+    </div>
+
+    <div class="np-sheet-body">
+      <div class="deck">
+        <div class="np-artwork-stage">
+          <button type="button" class="np-cover-wrap" id="np-toggle" aria-label="播放"><svg class="sleeve" id="np-cover-empty" aria-hidden="true"><use href="#sleeve"/></svg><img id="np-cover" alt="" hidden></button>
+        </div>
+        <div class="np-meta">
+          <button type="button" class="np-mini-cover" id="np-mini-cover-btn" aria-label="显示封面"><svg class="sleeve" id="np-mini-empty" aria-hidden="true"><use href="#sleeve"/></svg><img id="np-mini-cover" alt="" hidden></button>
+          <div class="track-label">
+            <span id="np-status">电视播放</span>
+            <h2 id="np-title">暂未播放</h2>
+            <p id="np-artist">Coda TV</p>
+          </div>
+          <div class="meta-actions">
+            <button type="button" class="icon-btn" id="btn-favorite" aria-label="在电视上打开收藏选项" title="在电视上打开收藏选项"><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg></button>
+            <button type="button" class="icon-btn" id="btn-more" aria-label="更多播放选项" title="更多播放选项" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></button>
+          </div>
+        </div>
+        <div class="np-controls-stack">
+          <div class="scrubber">
+            <input type="range" id="np-progress" min="0" max="1000" value="0" aria-label="播放进度">
+            <div class="time-row"><span id="np-time-cur">0:00</span><button type="button" id="np-quality" title="播放音质设置">音质</button><span id="np-time-total">0:00</span></div>
+          </div>
+          <div class="transport">
+            <button type="button" class="icon-btn" id="btn-shuffle" aria-label="随机播放" title="随机播放"><svg class="icon" aria-hidden="true"><use href="#i-shuffle"/></svg></button>
+            <button type="button" class="icon-btn" id="btn-prev" aria-label="上一首" title="上一首"><svg class="icon" aria-hidden="true"><use href="#i-prev"/></svg></button>
+            <button type="button" class="icon-btn" id="btn-play" aria-label="播放" title="播放"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg></button>
+            <button type="button" class="icon-btn" id="btn-next" aria-label="下一首" title="下一首"><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></button>
+            <button type="button" class="icon-btn" id="btn-repeat" aria-label="循环模式" title="循环模式"><svg class="icon" aria-hidden="true"><use href="#i-repeat"/></svg></button>
+          </div>
+          <div class="volume-row">
+            <button type="button" class="icon-btn" id="btn-vol-down" aria-label="降低音量" title="降低音量"><svg class="icon" aria-hidden="true"><use href="#i-quiet"/></svg></button>
+            <input type="range" id="np-volume" min="0" max="100" value="50" aria-label="电视音量">
+            <button type="button" class="icon-btn" id="btn-vol-up" aria-label="提高音量" title="提高音量"><svg class="icon" aria-hidden="true"><use href="#i-volume"/></svg></button>
+            <output id="np-volume-pct" for="np-volume">0%</output>
+          </div>
+          <div class="np-utility-bar" aria-label="播放面板切换">
+            <button type="button" class="icon-btn" id="btn-output" aria-label="电视与设备" title="电视与设备"><svg class="icon" aria-hidden="true"><use href="#i-tv"/></svg></button>
+            <button type="button" class="icon-btn" id="np-btn-comments" aria-label="在电视上查看评论" title="在电视上查看评论"><svg class="icon" aria-hidden="true"><use href="#i-message"/></svg></button>
+            <button type="button" class="icon-btn" id="np-btn-queue" aria-label="待播队列" title="待播队列" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-queue"/></svg></button>
+            <button type="button" class="icon-btn" id="np-btn-lyrics" aria-label="歌词" title="歌词" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-lyrics"/></svg></button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Shared Queue / Lyrics Panel Slot (populated via reparenting when Now Playing opens) -->
+      <div id="np-panel-slot" aria-label="歌词与队列内容"></div>
+    </div>
+  </section>
+
+  <!-- Pairing Dialog -->
+  <dialog id="pair-dialog" aria-labelledby="pair-dialog-title">
+    <div class="pair-layout">
+      <figure class="pair-visual" aria-hidden="true">
+        <svg viewBox="0 0 580 404" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="sky" x2="0" y2="1">
+              <stop stop-color="#1b2452"/><stop offset=".32" stop-color="#5e64a1"/><stop offset=".62" stop-color="#e38c94"/>
+              <stop offset=".78" stop-color="#ffc084"/><stop offset="1" stop-color="#383062"/>
+            </linearGradient>
+            <linearGradient id="sea" x2="0" y2="1"><stop stop-color="#eb8991"/><stop offset=".35" stop-color="#825b96"/><stop offset="1" stop-color="#202954"/></linearGradient>
+            <radialGradient id="bloom"><stop stop-color="#ffde92" stop-opacity=".89"/><stop offset="1" stop-color="#ff958b" stop-opacity="0"/></radialGradient>
+            <linearGradient id="case" x2="1" y2=".12">
+              <stop stop-color="#838896"/><stop offset=".055" stop-color="#ecf0f5"/><stop offset=".3" stop-color="#cdd2db"/>
+              <stop offset=".91" stop-color="#a9adbb"/><stop offset="1" stop-color="#686c7b"/>
+            </linearGradient>
+            <linearGradient id="keys" x2=".22" y2="1"><stop stop-color="#3d4051"/><stop offset="1" stop-color="#12131c"/></linearGradient>
+            <clipPath id="display"><rect x="24" y="49" width="496" height="279" rx="7"/></clipPath>
+          </defs>
+          <path fill="#0b0c14" stroke="#687081" stroke-width=".8" d="M104 328h20l-19 24H88Zm333 0h-20l19 24h17Z"/>
+          <rect x="16" y="41" width="512" height="295" rx="13" fill="#0c0e1b" stroke="#73798d" stroke-width="1.4"/>
+          <g clip-path="url(#display)">
+            <path fill="url(#sky)" d="M24 49h496v279H24z"/>
+            <g fill="#ffebde"><circle cx="94" cy="108" r="1"/><circle cx="320" cy="94" r="1.4"/><circle cx="271" cy="68" r="1"/><circle cx="479" cy="80" r="1"/><circle cx="339" cy="110" r=".8"/><circle cx="149" cy="129" r=".9"/><circle cx="66" cy="84" r=".8"/></g>
+            <circle fill="url(#bloom)" cx="216" cy="228" r="184"/>
+            <circle fill="#fff1c5" cx="216" cy="217" r="49"/>
+            <g fill="#ffdcc7" opacity=".36">
+              <path d="M82 191q34-1 52-6t44-1l55 4-51 2zM267 143q38-4 54-8t47 0l69 6zM52 166l54-8 31 5z"/>
+            </g>
+            <path fill="#ba7589" d="m24 216 66-25 48 31 61 23 65-8 64-35 42 5 54-25 96 33v40H24Z"/>
+            <path fill="#825b85" d="m24 209 53 15 36-8 42 18 45 14 47-2 75-15 73-35 25 2 75-34 43 15v76H24Z"/>
+            <path fill="#4b4878" d="m24 195 49 24 25 5 36 17 32 7 100 1 80-20 39-2 75-38 60-18v84H24Z"/>
+            <path fill="url(#sea)" d="M24 247h496v81H24z"/>
+            <path fill="#ffcf9a" d="M167 247h97l-17 2-68 1zm15 5h69l-30 2-30 .2zm19 5h39l-8 2h-38zm-17 6h37l-18 2zm17 6h42l-26 2zm-13 8h47l-31 2zm23 7h19l-14 2zm-7 8h20l-16 2z"/>
+            <path fill="#343566" d="m520 194-67 23-33 1-67 27-34 3 46 3-58 6 98 1 115 27ZM24 212l51 27 42 9-24 4 66 11H24Z"/>
+            <path fill="#191c42" d="m24 233 42 14 19 13 59 9-43 3 77 13-48 3 45 11 71 9-64 6 95 16H24Zm496 16-74 3-75 18 33 2-85 15 97 5-124 17-48 19h276Z"/>
+            <g fill="none" stroke="#26234b" stroke-width="1.7" stroke-linecap="round"><path d="M274 167q6-2 11 3 3-6 10-6M293 154q5 0 7 3 3-4 7-4M317 166q4-1 6 2 3-4 6-4"/></g>
+          </g>
+          <rect x="267" y="331" width="10" height="2" rx="1" fill="white" opacity=".5"/>
+          <g transform="translate(445 138) rotate(13 48 122)">
+            <rect x="2" y="5" width="94" height="244" rx="27" fill="#50535e"/>
+            <rect width="94" height="244" rx="27" fill="url(#case)" stroke="#e6ebf8" stroke-width=".8"/>
+            <circle cx="47" cy="53" r="40" fill="url(#keys)"/>
+            <circle cx="47" cy="53" r="24" fill="#2e3040" stroke="#11121a" stroke-width="1.5"/>
+            <g fill="#ebedf4"><circle cx="47" cy="21" r="1.7"/><circle cx="47" cy="85" r="1.7"/><circle cx="15" cy="53" r="1.7"/><circle cx="79" cy="53" r="1.7"/></g>
+            <g fill="url(#keys)"><circle cx="26" cy="118" r="16"/><circle cx="68" cy="118" r="16"/><circle cx="26" cy="160" r="16"/><circle cx="26" cy="202" r="16"/><rect x="52" y="144" width="32" height="74" rx="16"/></g>
+            <g stroke="#fff" color="#fff" fill="none" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m28 112-6 6 6 6m34-10h12v8H62Zm4 11h4m-8 36h12m-6-6v12m-6 33h12"/>
+              <path stroke="none" fill="#fff" d="m19 155 7 5-7 5Zm9 0h2v10h-2zm4 0h2v10h-2z"/>
+              <path d="m19 201 8-5v12l-8-5zm11-1 4 4m0-4-4 4"/>
+            </g>
+          </g>
+        </svg>
+      </figure>
+      <div class="pair-copy">
+        <div class="brand-row"><b>Coda</b><span class="tv-wordmark">TV</span><button type="button" class="icon-btn" id="btn-pair-close" aria-label="关闭配对" title="关闭配对" hidden><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+        <h1 id="pair-dialog-title">连接到电视</h1>
+        <p class="dialog-sub">在电视上打开「连接手机与浏览器」，输入电视显示的 6 位配对码。</p>
+        <form id="pair-form">
+          <label class="code-box">
+            <input type="text" id="pair-pin-input" inputmode="numeric" autocomplete="one-time-code" aria-label="6 位配对码" pattern="[0-9]{6}" maxlength="6" required>
+            <span id="digits" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+          </label>
+          <label class="device-name">设备名称<input id="pair-device-name" type="text" autocomplete="off" maxlength="40" placeholder="设备名称"></label>
+          <p id="pair-error" role="alert" hidden></p>
+          <button type="submit" class="primary-btn full-width" id="btn-pair-submit">连接电视</button>
+          <button type="button" class="ghost-btn full-width" id="btn-pair-disconnect" hidden>断开此浏览器</button>
+        </form>
+        <div class="pair-foot"><svg class="icon" aria-hidden="true"><use href="#i-wifi"/></svg> 请将本机和电视连接到同一局域网</div>
+      </div>
+    </div>
+  </dialog>
+
+  <button class="offline" type="button" id="connection-alert" hidden>与电视连接中断 · 立即重连</button>
+
+  <dialog id="queue-confirm" aria-labelledby="queue-clear-title" closedby="any">
+    <div class="dialog-inner">
+      <h2 id="queue-clear-title">清空待播歌曲？</h2>
+      <p class="dialog-sub">电视会继续播放当前歌曲，已播放的歌曲也会保留。</p>
+      <div class="dialog-actions">
+        <button type="button" class="pill-btn" data-close="queue-confirm" autofocus>取消</button>
+        <button type="button" class="primary-btn" id="queue-clear-confirm">清空待播</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="pointer-settings" closedby="any" aria-labelledby="pointer-title">
+    <div class="dialog-inner">
+      <div class="card-head"><h2 id="pointer-title">指针设置</h2><button type="button" class="icon-btn" aria-label="关闭" data-close="pointer-settings"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+      <div class="pointer-options-list">
+        <label>灵敏度<output for="pointer-speed"></output><input type="range" id="pointer-speed" min="40" max="240" step="5" value="100"></label>
+        <label>空中指针死区<output for="pointer-dead"></output><input type="range" id="pointer-dead" min="0" max="5" step="0.1" value="0.8"></label>
+        <label>平滑度<output for="pointer-smooth"></output><input type="range" id="pointer-smooth" min="0" max="100" step="5" value="35"></label>
+      </div>
+      <p class="hint">双指滑动或沿右侧滑动可滚动列表。空中指针轻微漂移时，先保持手机静止并校准，再适当调大死区。</p>
+      <div class="dialog-actions"><button type="button" id="pointer-reset" class="ghost-btn">恢复默认</button><button type="button" class="primary-btn" data-close="pointer-settings">完成</button></div>
+    </div>
+  </dialog>
+
+  <dialog id="pointer-help" closedby="any" aria-labelledby="pointer-help-title">
+    <div class="dialog-inner">
+      <div class="card-head"><h2 id="pointer-help-title">空中指针</h2><button type="button" class="icon-btn" aria-label="关闭" data-close="pointer-help"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+      <p id="pointer-message"></p>
+      <p class="hint" id="pointer-tip"></p>
+      <a class="primary-btn" id="pointer-https" hidden rel="noreferrer noopener">打开本机 HTTPS</a>
+      <button type="button" id="pointer-fallback" class="pill-btn">使用触控板</button>
+    </div>
+  </dialog>
+
+  <dialog id="options-dialog" closedby="any" aria-labelledby="options-title">
+    <div class="dialog-inner">
+      <div class="card-head"><h2 id="options-title">电视控制</h2><button type="button" class="icon-btn" aria-label="关闭" title="关闭" data-close="options-dialog"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+      <div class="option-list">
+        <button type="button" id="btn-tv-player" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-tv"/></svg>全屏播放</button>
+        <button type="button" id="btn-tv-pure-lyrics" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-lyrics"/></svg>全屏歌词</button>
+        <button type="button" id="btn-tv-coverflow" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-library"/></svg>Cover Flow</button>
+        <button type="button" id="btn-tv-comments"><svg class="icon" aria-hidden="true"><use href="#i-message"/></svg>在电视上查看评论</button>
+        <button type="button" data-action="keyboard"><svg class="icon" aria-hidden="true"><use href="#i-keyboard"/></svg>向电视输入文字</button>
+        <label class="setting-row">键盘遥控<input type="checkbox" id="toggle-kbd-remote" checked></label>
+      </div>
+      <p class="hint">方向键移动，Enter 确认，Shift + Enter 长按，Esc 返回，空格播放或暂停。</p>
+    </div>
+  </dialog>
+
+  <dialog id="keyboard-dialog" aria-labelledby="live-input-label" closedby="any">
+    <div class="dialog-inner">
+      <div class="card-head"><h2 id="live-input-label">向电视输入文字</h2><button type="button" class="icon-btn" aria-label="关闭" title="关闭" data-close="keyboard-dialog"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+      <div id="live-input-badge" class="hint" hidden>正在同步到电视</div>
+      <form id="live-input-form" class="stack-form">
+        <input type="text" id="live-input-field" aria-label="电视输入" placeholder="输入关键词或链接" autocomplete="off">
+        <button type="submit" class="primary-btn" id="live-input-submit">发送</button>
+      </form>
+    </div>
+  </dialog>
+
+  <dialog id="plugin-perm-dialog" closedby="any" aria-labelledby="perm-dialog-title">
+    <div class="dialog-inner">
+      <h1 id="perm-dialog-title">调整插件状态与权限</h1>
+      <p class="dialog-sub" id="perm-dialog-sub">所有权限与域名修改均加密发送，需在电视端确认生效。</p>
+      <form id="perm-form" class="stack-form">
+        <label class="setting-row">
+          <span class="setting-title">启用此插件</span>
+          <input type="checkbox" id="perm-enable-toggle">
+        </label>
+        <label class="setting-row">
+          <span class="setting-title">允许内嵌登录页（loginPage）</span>
+          <input type="checkbox" id="perm-login-toggle">
+        </label>
+        <label class="setting-row">
+          <span class="setting-title">允许动态媒体解析（dynamicMedia）</span>
+          <input type="checkbox" id="perm-media-toggle">
+        </label>
+        <div class="section-subhead">插件能力权限</div>
+        <div id="perm-checkbox-list" class="perm-list"></div>
+        <div class="section-subhead" id="perm-hosts-head" hidden>授权网络域名</div>
+        <div id="perm-hosts-list" class="perm-list" hidden></div>
+        <div class="dialog-actions">
+          <button type="button" class="ghost-btn" id="btn-perm-cancel">取消</button>
+          <button type="submit" class="primary-btn">发送到电视确认</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <dialog id="remote-qr-dialog" closedby="any" aria-labelledby="qr-dialog-title">
+    <div class="dialog-inner">
+      <div class="card-head">
+        <h2 id="qr-dialog-title">平台扫码登录</h2>
+        <button type="button" class="icon-btn" aria-label="关闭" title="关闭" data-close="remote-qr-dialog"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+      </div>
+      <div id="qr-login-channels" class="chip-row" hidden></div>
+      <div class="qr-preview-box">
+        <img id="qr-login-img" alt="登录二维码" hidden>
+        <div id="qr-login-placeholder" class="empty-note">正在获取登录二维码…</div>
+      </div>
+      <p id="qr-login-status" class="dialog-sub" role="status">请使用对应音乐 App 扫描二维码，扫码后在电视端确认保存账号。</p>
+      <label class="setting-row">
+        <span class="setting-title">同时在电视大屏打开登录页</span>
+        <input type="checkbox" id="qr-show-on-tv">
+      </label>
+      <div class="dialog-actions">
+        <button type="button" class="ghost-btn" id="btn-qr-cancel">取消</button>
+        <button type="button" class="primary-btn" id="btn-qr-refresh">刷新二维码</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="remote-sms-dialog" closedby="any" aria-labelledby="sms-dialog-title">
+    <div class="dialog-inner">
+      <div class="card-head">
+        <h2 id="sms-dialog-title">短信验证码登录</h2>
+        <button type="button" class="icon-btn" aria-label="关闭" title="关闭" data-close="remote-sms-dialog"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+      </div>
+      <p class="dialog-sub">手机号与验证码均通过 AES-256-GCM 加密发送至电视端校验，验证通过后需在电视屏幕上按确认才会保存账号。</p>
+      <form id="remote-sms-form" class="stack-form">
+        <div class="form-split">
+          <input type="text" id="sms-country" aria-label="国家区号" value="86" inputmode="numeric" maxlength="4" placeholder="86">
+          <input type="tel" id="sms-phone" aria-label="手机号" inputmode="tel" autocomplete="tel-national" placeholder="请输入手机号" required>
+        </div>
+        <div class="form-split">
+          <input type="text" id="sms-code" aria-label="短信验证码" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="短信验证码" required>
+          <button type="button" class="pill-btn" id="btn-sms-send">发送验证码</button>
+        </div>
+        <p id="sms-login-status" class="hint" role="status" hidden></p>
+        <div class="dialog-actions">
+          <button type="button" class="ghost-btn" data-close="remote-sms-dialog">取消</button>
+          <button type="submit" class="primary-btn" id="btn-sms-verify">加密验证并发送到电视确认</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <div id="toast-host" aria-live="polite"></div>
+
+  <script src="/crypto.js?v=6"></script>
+  <script src="/player.js?v=7"></script>
+  <script src="/queue.js?v=6"></script>
+  <script src="/library.js?v=6"></script>
+  <script src="/settings.js?v=8"></script>
+  <script src="/pointer.js?v=1"></script>
+  <script src="/app.js?v=9"></script>
+</body>
+</html>

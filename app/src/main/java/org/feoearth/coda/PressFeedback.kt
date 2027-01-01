@@ -40,10 +40,10 @@ internal val CodaEaseInOut = CubicBezierEasing(.42f, 0f, .58f, 1f)
 @Composable
 internal fun pressIndication(
     style: PressFeedback, ink: Color = LocalContentColor.current, diameter: Dp = 44.dp,
-): IndicationNodeFactory = PressIndication(style, ink, diameter, LocalReducedMotion.current)
+): IndicationNodeFactory = PressIndication(style, ink, diameter, LocalReducedMotion.current, LocalTvEnvironment.current.active)
 
 private data class PressIndication(
-    val style: PressFeedback, val ink: Color, val diameter: Dp, val reduced: Boolean,
+    val style: PressFeedback, val ink: Color, val diameter: Dp, val reduced: Boolean, val tv: Boolean,
 ) : IndicationNodeFactory {
     override fun create(interactionSource: InteractionSource) = PressNode(interactionSource, this)
 }
@@ -128,31 +128,52 @@ private class PressNode(
     override fun ContentDrawScope.draw() {
         val progress = amount
         val style = effect.style
-        val highlight = maxOf(if (focused) .13f else if (hovering) .05f else 0f,
+        val tv = effect.tv
+        val highlight = maxOf(
+            if (focused) (if (tv) .20f else .13f) else if (hovering) (if (tv) .10f else .05f) else 0f,
             progress * when (style) {
                 PressFeedback.Row -> .08f
                 PressFeedback.Transport -> .10f
                 else -> 0f
-            })
+            },
+        )
         if (highlight > 0f) {
             val tint = effect.ink.copy(alpha = effect.ink.alpha * highlight)
             if (style == PressFeedback.Transport) {
                 val radius = minOf(size.minDimension, effect.diameter.toPx()) * .5f
                 drawCircle(tint, if (effect.reduced) radius else radius * (1f - .06f * progress))
-            } else drawRoundRect(tint, cornerRadius = CornerRadius(10.dp.toPx()))
+            } else drawRoundRect(tint, cornerRadius = CornerRadius((if (tv) 14 else 10).dp.toPx()))
         }
-        if (progress == 0f || style == PressFeedback.Row) return drawContent()
-        val anchor = if (style == PressFeedback.Header)
-            Offset(if (layoutDirection == LayoutDirection.Rtl) size.width else 0f, center.y) else center
-        val factor = if (effect.reduced) 1f else 1f - (1f - style.scale) * progress
-        scale(factor, factor, anchor) {
-            val opacity = 1f - style.dim * progress
-            if (opacity >= 1f) this@draw.drawContent() else {
-                val paint = dim ?: Paint().also { dim = it }
-                paint.alpha = opacity
-                drawContext.canvas.withSaveLayer(size.toRect().inflate(12.dp.toPx()), paint) {
-                    this@draw.drawContent()
+        if (progress == 0f || style == PressFeedback.Row) {
+            drawContent()
+        } else {
+            val anchor = if (style == PressFeedback.Header)
+                Offset(if (layoutDirection == LayoutDirection.Rtl) size.width else 0f, center.y) else center
+            val factor = if (effect.reduced) 1f else 1f - (1f - style.scale) * progress
+            scale(factor, factor, anchor) {
+                val opacity = 1f - style.dim * progress
+                if (opacity >= 1f) this@draw.drawContent() else {
+                    val paint = dim ?: Paint().also { dim = it }
+                    paint.alpha = opacity
+                    drawContext.canvas.withSaveLayer(size.toRect().inflate(12.dp.toPx()), paint) {
+                        this@draw.drawContent()
+                    }
                 }
+            }
+        }
+        if (tv && (focused || hovering)) {
+            val ringAlpha = if (focused) .88f else .34f
+            val strokePx = (if (focused) 2.2f else 1.2f).dp.toPx()
+            val ringColor = effect.ink.copy(alpha = effect.ink.alpha * ringAlpha)
+            if (style == PressFeedback.Transport) {
+                val radius = (minOf(size.minDimension, effect.diameter.toPx()) * .5f - strokePx * .5f).coerceAtLeast(1f)
+                drawCircle(ringColor, radius, style = androidx.compose.ui.graphics.drawscope.Stroke(width = strokePx))
+            } else {
+                drawRoundRect(
+                    color = ringColor,
+                    cornerRadius = CornerRadius(14.dp.toPx()),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = strokePx),
+                )
             }
         }
     }

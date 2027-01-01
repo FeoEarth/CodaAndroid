@@ -12,11 +12,15 @@ import java.io.File
 import java.io.IOException
 import java.net.URI
 import java.util.UUID
-import java.util.concurrent.CompletableFuture
+import java9.util.concurrent.CompletableFuture
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
+import java.util.concurrent.FutureTask
+import java.util.concurrent.PriorityBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
+import java.util.concurrent.atomic.AtomicLong
 
 internal data class CustomAudioSource(
     val id: String, val name: String, val importedFrom: String?, val enabled: Boolean,
@@ -1306,14 +1310,32 @@ internal object LxPlaybackCache {
     private const val TTL_MS = 30_000L
     private const val CAPACITY = 64
     private data class Ready(val untilMs: Long, val sourceId: String?, val epoch: Long, val audio: OfficialAudio)
+    private class PrioritizedProducer(
+        @Volatile var rank: Int,
+        private val order: Long,
+        task: Runnable,
+    ) : FutureTask<Unit>(task, Unit), Comparable<Runnable> {
+        override fun compareTo(other: Runnable): Int {
+            val queued = other as? PrioritizedProducer ?: return 0
+            return compareValues(rank, queued.rank).takeIf { it != 0 } ?: compareValues(order, queued.order)
+        }
+    }
     private data class Pending(
         val future: CompletableFuture<OfficialAudio>, val sourceId: String?, val epoch: Long,
         var priority: LxRequestPriority, val promotePriority: (LxRequestPriority) -> Unit,
         val cancellation: LxRequestCancellation,
-        var subscribers: Int = 0, var task: Future<*>? = null,
+        var subscribers: Int = 0, var task: PrioritizedProducer? = null,
     )
     private val gate = Any()
-    private val producers = Executors.newFixedThreadPool(4) { task -> scriptThread(task, "coda-lx-cache") }
+    private val orderSequence = AtomicLong()
+    private val producers = ThreadPoolExecutor(
+        4,
+        4,
+        30L,
+        TimeUnit.SECONDS,
+        PriorityBlockingQueue(),
+        { task -> scriptThread(task, "coda-lx-cache") },
+    ).apply { allowCoreThreadTimeOut(true) }
     private val ready = object : LinkedHashMap<String, Ready>(CAPACITY, .75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Ready>?): Boolean = size > CAPACITY
     }
@@ -1371,6 +1393,13 @@ internal object LxPlaybackCache {
                 if (requestPriority.rank < pending.priority.rank) {
                     pending.priority = requestPriority
                     pendingPromotion = pending.promotePriority
+                    pending.task?.let { queued ->
+                        if (!queued.isDone && requestPriority.rank < queued.rank) {
+                            val removed = producers.remove(queued)
+                            queued.rank = requestPriority.rank
+                            if (removed) producers.execute(queued)
+                        }
+                    }
                 }
                 created = existing.future
             } else {
@@ -1384,7 +1413,7 @@ internal object LxPlaybackCache {
         pendingPromotion?.invoke(requestPriority)
         if (leader) {
             try {
-                val task = producers.submitTraced {
+                val traced = tracedTask {
                     try {
                         val audio = LxRequestCancellation.with(pending.cancellation, load)
                         val stillCurrent = synchronized(gate) {
@@ -1403,12 +1432,21 @@ internal object LxPlaybackCache {
                         created.completeExceptionally(error)
                     }
                 }
-                synchronized(gate) {
-                    if (inflight[key] === pending && pending.subscribers > 0) pending.task = task
-                    else {
-                        pending.cancellation.cancel()
-                        task.cancel(true)
+                val task = PrioritizedProducer(pending.priority.rank, orderSequence.getAndIncrement()) { traced() }
+                val shouldExecute = synchronized(gate) {
+                    if (inflight[key] === pending && pending.subscribers > 0) {
+                        task.rank = pending.priority.rank
+                        pending.task = task
+                        true
+                    } else {
+                        false
                     }
+                }
+                if (shouldExecute) {
+                    producers.execute(task)
+                } else {
+                    pending.cancellation.cancel()
+                    task.cancel(true)
                 }
             } catch (error: Throwable) {
                 synchronized(gate) { if (inflight[key] === pending) inflight.remove(key) }
@@ -1419,7 +1457,7 @@ internal object LxPlaybackCache {
     }
 
     private fun release(key: String, pending: Pending) {
-        var task: Future<*>? = null
+        var task: PrioritizedProducer? = null
         var cancelProducer = false
         synchronized(gate) {
             if (inflight[key] !== pending) return
@@ -1433,7 +1471,10 @@ internal object LxPlaybackCache {
         }
         if (cancelProducer) {
             pending.cancellation.cancel()
-            task?.cancel(true)
+            task?.let {
+                it.cancel(true)
+                producers.remove(it)
+            }
         }
     }
 

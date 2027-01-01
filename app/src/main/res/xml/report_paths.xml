@@ -1,3 +1,5 @@
 <paths>
     <cache-path name="reports" path="report-cards/" />
+    <cache-path name="sync_bundles" path="sync-bundles/" />
+    <cache-path name="tv_diagnostics" path="tv-diagnostics/" />
 </paths>

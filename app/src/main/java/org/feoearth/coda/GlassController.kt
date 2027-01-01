@@ -113,6 +113,7 @@ internal class GlassController(private val activity: Activity) {
     private var resumed = false
     private var heat = 0
     private var saver = false
+    private var externalCap: GlassTier? = resolveCurrentTvGlassCap(app)
     private var renderFault = false
     private var faultPosted = false
     private var surfaces = 0
@@ -137,9 +138,9 @@ internal class GlassController(private val activity: Activity) {
             updateEnvironment()
         }
     }
-    private val frames = Window.OnFrameMetricsAvailableListener { window, metrics, _ ->
+    private val frames = if (Build.VERSION.SDK_INT >= 24) Window.OnFrameMetricsAvailableListener { window, metrics, _ ->
         if (sampledWindow === window) sampleFrame(metrics)
-    }
+    } else null
 
     fun start() = publish()
 
@@ -153,6 +154,15 @@ internal class GlassController(private val activity: Activity) {
         resumed = visible
         hardware = accelerated
         if (visible) beginSignals() else endSignals()
+        updateEnvironment()
+    }
+
+    fun setExternalCap(cap: GlassTier?) {
+        if (externalCap == cap) return
+        externalCap = cap
+        if (cap != null && performance.preferred > cap) {
+            performance.restart(cap)
+        }
         updateEnvironment()
     }
 
@@ -247,6 +257,7 @@ internal class GlassController(private val activity: Activity) {
             renderFault -> "设备渲染异常，已切换兼容材质"
             heat >= 3 && cap < ceiling -> "设备温度较高，已降低效果"
             saver && cap < ceiling -> "省电模式下已降低效果"
+            externalCap != null && cap <= externalCap!! && cap < ceiling -> "已针对电视渲染性能降低效果"
             performance.preferred < ceiling && tier < ceiling -> if (mode == GlassMode.Auto) "根据当前帧耗时自动降低效果"
                 else "持续渲染卡顿，已启用保护性回退"
             api < 31 -> "当前系统使用兼容玻璃"
@@ -274,10 +285,12 @@ internal class GlassController(private val activity: Activity) {
             saver -> GlassTier.Blur
             else -> GlassTier.Full
         }
-        return platformCeiling().atMost(cap)
+        val base = platformCeiling().atMost(cap)
+        return externalCap?.let { base.atMost(it) } ?: base
     }
 
     private fun updateFrameListener() {
+        if (Build.VERSION.SDK_INT < 24 || frames == null) return
         val glassContentActive = surfaces > 0 || dialogs.isNotEmpty() || overlays > 0
         val needed = resumed && hardware && glassContentActive && mode != GlassMode.Off &&
             !reducedTransparency && environmentCap() > GlassTier.Translucent
@@ -308,6 +321,7 @@ internal class GlassController(private val activity: Activity) {
         performance.interrupt()
     }
 
+    @androidx.annotation.RequiresApi(24)
     private fun sampleFrame(metrics: FrameMetrics) {
         val now = SystemClock.uptimeMillis()
         if (now < ignoreThrough) return

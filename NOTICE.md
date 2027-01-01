@@ -18,6 +18,7 @@ Copyright © 2026 FeoEarth 及 Coda Android 贡献者。Android 版按 [GNU Affe
 | 词典与字体 | BYVoid 及贡献者的 [OpenCC 1.1.9 词典](ThirdPartyNotices/OpenCC.md)（Apache-2.0）。听歌报告使用 Nunito Project Authors 的 [Nunito Black 数字子集](app/src/main/res/font/report_digits.ttf)（[OFL-1.1](app/src/main/assets/licenses/Nunito-OFL.txt)）。 |
 | 界面素材 | 应用图标和平台图形沿用 Coda 的设计。部分图标来自 [Lucide](ThirdPartyNotices/Lucide.md)（[ISC](app/src/main/resources/META-INF/Coda/Lucide-LICENSE.txt)）。听歌模式图标来自 [Coda 与 SodaM](ThirdPartyNotices/Qishui-API.md)，保留 [SodaM 声明](ThirdPartyNotices/SodaM-NOTICE.md)及素材原有权利。 |
 | Android 与网络依赖 | Kotlin、AndroidX、Compose、Media3、[Haze](ThirdPartyNotices/Haze.md)、[Backdrop](ThirdPartyNotices/Backdrop.md)、Coil、OkHttp、Okio、[ZXing](ThirdPartyNotices/ZXing-NOTICE) 和 [HttpCore](ThirdPartyNotices/HttpCore-NOTICE) 等采用 [Apache-2.0](ThirdPartyNotices/HttpCore-LICENSE)。OkHttp 的 [Public Suffix List 数据](ThirdPartyNotices/PublicSuffixList-NOTICE)采用 [MPL-2.0](ThirdPartyNotices/MPL-2.0.txt)，[原始数据](https://publicsuffix.org/list/public_suffix_list.dat)公开提供。插件验签使用 [Bouncy Castle](ThirdPartyNotices/BouncyCastle-LICENSE)。 |
+| 旧版 Android 兼容 | [desugar_jdk_libs](https://github.com/google/desugar_jdk_libs)、[android-retrofuture](https://github.com/retrostreams/android-retrofuture) 和 [android-retrostreams](https://github.com/retrostreams/android-retrostreams) 采用 [GPL-2.0 加 Classpath 例外](ThirdPartyNotices/OpenJDK-GPL-2.0-Classpath.txt)。后两者中标注的 JSR-166 代码采用 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)。 |
 
 ## 独立模块与联网内容
 

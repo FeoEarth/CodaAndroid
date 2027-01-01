@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tv_interface_mode">Interface Mode</string>
+    <string name="tv_interface_mode_subtitle">Detect TV hardware automatically or switch between TV and standard layouts on this device only.</string>
+    <string name="tv_interface_auto">Automatic</string>
+    <string name="tv_interface_tv">TV Mode</string>
+    <string name="tv_interface_standard">Standard Mode</string>
+
+    <string name="tv_exit_setting">Exit during playback</string>
+    <string name="tv_exit_subtitle">Applies when leaving with Back from the main screen. The system Home button keeps music playing.</string>
+    <string name="tv_exit_ask">Ask every time</string>
+    <string name="tv_exit_background">Keep playing in background</string>
+    <string name="tv_exit_stop">Stop playback and exit</string>
+    <string name="tv_exit_question">Keep playing after leaving Coda?</string>
+    <string name="tv_exit_hint">Change the default in Settings → TV Display &amp; Remote.</string>
+
+    <string name="tv_new_playlist">New playlist</string>
+
+    <string name="tv_connect_title">Connect Phone &amp; Browser</string>
+    <string name="tv_connect_standard">Standard</string>
+    <string name="tv_connect_air">Air Pointer · HTTPS</string>
+    <string name="tv_connect_verify_cert">Check the certificate fingerprint below before accepting the browser warning and entering the pairing code. No CA installation needed. Use Standard if unsupported.</string>
+    <string name="tv_connect_cert_label">TV certificate SHA-256</string>
+    <string name="tv_connect_subtitle">Scan the QR code or discover this TV from Phone Coda. Pair once for continuous remote control, live typing, settings, and encrypted sync.</string>
+    <string name="tv_connect_phone_input">Type from Phone</string>
+
+    <string name="tv_lan_import_title">Import from Phone</string>
+    <string name="tv_lan_import_subtitle">Scan the QR code or open the address in a phone browser to send plugins, indexes, or LX sources, then review permissions on TV.</string>
+    <string name="tv_lan_import_action">Scan QR to Import (Plugins / Sources / Links)</string>
+    <string name="tv_lan_input_title">Type from Phone</string>
+    <string name="tv_lan_input_subtitle">Scan the QR code or open the address on your phone to send text or an HTTPS link to TV.</string>
+    <string name="tv_lan_input_action">Scan to Type</string>
+    <string name="tv_lan_pin_label">Pairing PIN</string>
+    <string name="tv_lan_url_label">Local URL</string>
+    <string name="tv_lan_hint">Keep your phone and TV on the same Wi-Fi / LAN without AP isolation. Sensitive changes always require explicit confirmation on TV.</string>
+    <string name="tv_lan_switch_ip">Switch address</string>
+    <string name="tv_lan_refresh_pin">Refresh PIN</string>
+    <string name="tv_lan_no_network">No local network address detected. Connect your TV to Wi-Fi or Ethernet first.</string>
+    <string name="tv_lan_waiting">Waiting for your phone to connect…</string>
+    <string name="tv_lan_received_url">Received import link. Checking on TV…</string>
+    <string name="tv_lan_received_text">Received text from phone</string>
+
+    <string name="tv_now_playing">Now Playing</string>
+    <string name="tv_player_favorite">Favorite</string>
+    <string name="tv_player_retry_lyrics">Retry Lyrics</string>
+    <string name="tv_player_languages">Pronunciation and Translation</string>
+    <string name="tv_player_translation">Translation</string>
+    <string name="tv_player_romanization">Romanization</string>
+    <string name="tv_player_info">Info</string>
+    <string name="tv_player_collapse">Back to Browse</string>
+    <string name="tv_player_pure_lyrics">Fullscreen Lyrics</string>
+    <string name="tv_player_split_view">Split View</string>
+    <string name="tv_lyrics_scale_label">Size</string>
+    <string name="tv_lyrics_scale_standard">Standard</string>
+    <string name="tv_lyrics_scale_large">Large</string>
+    <string name="tv_lyrics_scale_cinema">XL</string>
+    <string name="tv_player_lyrics_tab">Lyrics</string>
+    <string name="tv_player_queue_tab">Queue</string>
+    <string name="tv_player_comments_tab">Comments</string>
+    <string name="tv_player_move_up">Move up</string>
+    <string name="tv_player_move_down">Move down</string>
+    <string name="tv_player_remove">Remove from queue</string>
+    <string name="tv_browser_unavailable">No browser is available on this TV to open external links</string>
+    <string name="tv_saf_unavailable">This TV has no system file picker. Use "Import from Phone" or "Import from Link".</string>
+    <string name="tv_web_login_hint">QR login is recommended on TV. If a plugin only supports web login and this TV cannot open an isolated WebView, try cross-device sync or updating Android System WebView.</string>
+    <string name="tv_connected_devices">Connected devices (%1$d)</string>
+    <string name="tv_connect_short">Connect Phone</string>
+    <string name="tv_welcome_title">Music on your TV</string>
+    <string name="tv_welcome_body">Connect your phone to sync music services and accounts with Coda, or play music stored on this TV.</string>
+    <string name="tv_queue_title">Up Next</string>
+    <string name="tv_queue_clear">Clear Up Next</string>
+    <string name="tv_queue_empty">Your queue is empty</string>
+</resources>

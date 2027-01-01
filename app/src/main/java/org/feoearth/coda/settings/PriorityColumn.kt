@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -129,6 +132,7 @@ internal fun <K : Any> PriorityColumn(
                 if (held != null && motion === held) motion = null
             }
         }
+    val tv = LocalTvEnvironment.current.active
     Column(modifier.then(input), verticalArrangement = Arrangement.spacedBy(gap)) {
         keys.forEachIndexed { index, id ->
             key(id) {
@@ -155,8 +159,34 @@ internal fun <K : Any> PriorityColumn(
                         }
                     }.then(if (moving) Modifier.background(liftedBackground) else Modifier)
                 }
-                Column(Modifier.fillMaxWidth().then(measuring).then(motionLayer),
-                    verticalArrangement = Arrangement.spacedBy(gap)) { row(index, id) }
+                if (tv && enabled) {
+                    Row(
+                        Modifier.fillMaxWidth().then(measuring).then(motionLayer),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(gap)) { row(index, id) }
+                        TvGlassIconButton(
+                            icon = Icons.Default.KeyboardArrowUp,
+                            label = "上移",
+                            enabled = index > 0,
+                            size = 38.dp,
+                            iconSize = 18.dp,
+                            onClick = { commit(id, -1) },
+                        )
+                        TvGlassIconButton(
+                            icon = Icons.Default.KeyboardArrowDown,
+                            label = "下移",
+                            enabled = index < keys.lastIndex,
+                            size = 38.dp,
+                            iconSize = 18.dp,
+                            onClick = { commit(id, 1) },
+                        )
+                    }
+                } else {
+                    Column(Modifier.fillMaxWidth().then(measuring).then(motionLayer),
+                        verticalArrangement = Arrangement.spacedBy(gap)) { row(index, id) }
+                }
             }
         }
     }

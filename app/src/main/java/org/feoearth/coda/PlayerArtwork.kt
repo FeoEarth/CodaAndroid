@@ -80,19 +80,28 @@ internal fun PlayerArtwork(
     if (track == null || size <= 0.dp) return
     val playing = model.playing
     val reduced = LocalReducedMotion.current || RuntimeSafety.mode.simpleGraphics
-    val scale by animateFloatAsState(if (playing) 1f else pausedScale,
+    val scaleState = animateFloatAsState(if (playing) 1f else pausedScale,
         if (!reduced) tween(if (continuous) 350 else 480) else snap(), label = "Paused cover scale")
     val radius = if (continuous) (size * (18f / 340)).coerceIn(6.dp, 18.dp) else 12.dp
     val shadow = if (continuous) 24.dp else if (playing) 26.dp else 14.dp
     val album = track.albumDestination()
     val density = LocalDensity.current
     val width = with(density) { size.toPx() }
+    val endpoint = LocalCoverEndpoint.current
     val anchors = LocalPlayerEndpoint.current?.layout?.cover
     val queue by model.queueControls.state.collectAsState()
     val fm = model.personalFmPlaying
     val wrap = model.repeatMode == Player.REPEAT_MODE_ALL
     val plan = remember(queue, track.id, fm, wrap, width, density) {
         ArtworkSwipePlan(width, density.density, queue.artworkNeighbors(track.id, fm, wrap))
+    }
+    DisposableEffect(endpoint, scaleState) {
+        if (endpoint?.slot == CoverSlot.Large) endpoint.anchors.largeScale = scaleState
+        onDispose {
+            if (endpoint?.slot == CoverSlot.Large && endpoint.anchors.largeScale === scaleState) {
+                endpoint.anchors.largeScale = null
+            }
+        }
     }
     // A song change replaces the gesture detector, never the animation flying the next card in.
     key(anchors, width) {
@@ -121,8 +130,12 @@ internal fun PlayerArtwork(
                 if (skip != null) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                 scope.launch { motion.settle(plan, skip, reduced, ::commit) }
             }
-        val inline = if (LocalCoverEndpoint.current == null) Modifier.artworkMotion(motion) else Modifier
-        PlayerCoverImage(track, Modifier.size(size * scale)
+        val inline = if (endpoint == null) Modifier.graphicsLayer {
+            val s = scaleState.value
+            scaleX = s
+            scaleY = s
+        }.artworkMotion(motion) else Modifier
+        PlayerCoverImage(track, Modifier.size(size)
             .then(if (tag != null) Modifier.testTag(tag) else Modifier).then(action).then(gesture).then(inline),
             radius, 768, continuous = true, shadow = shadow)
     }

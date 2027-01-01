@@ -12,7 +12,10 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
@@ -30,10 +33,29 @@ internal class PlaybackRequests(
     private var request by mutableStateOf<Pending?>(null)
     val pending get() = request != null
 
+    // An occurrence, not just a track ID. No replay on return from the background or a UI mode change.
+    private val selections = MutableSharedFlow<String>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    val localSelections = selections.asSharedFlow()
+
     fun cancel() {
         val previous = request
         request = null
         previous?.job?.cancel()
+    }
+
+    fun stop(controller: MediaController?) {
+        // Cancel both the queue build and any earlier catalog fetch before stopping the session.
+        beginSelection()
+        RuntimeAccess.selected(null)
+        if (controller?.isConnected == true) {
+            controller.stop()
+        } else {
+            // The service may already be playing while the activity is reconnecting.
+            PlaybackDeck.current.value?.player?.run {
+                pause()
+                stop()
+            }
+        }
     }
 
     /** Claim a selection before fetching a playlist or radio page. Waiting
@@ -50,11 +72,13 @@ internal class PlaybackRequests(
         if (request?.provider == provider) cancel()
     }
 
-    fun <T> play(rows: List<T>, index: Int, provider: MusicProvider? = null, item: (T) -> MediaItem) {
+    fun <T> play(
+        rows: List<T>, index: Int, provider: MusicProvider? = null, fromRemote: Boolean = false, item: (T) -> MediaItem,
+    ) {
         if (index !in rows.indices) return
         // Some callers expose a reversed view or a snapshot list from Compose.
         val snapshot = rows.toList()
-        submit(index, provider) {
+        submit(index, provider, fromRemote) {
             supervisorScope {
                 // Bind and prepare concurrently. An encoding error belongs to
                 // this command, not to the lifetime of the shared connection.
@@ -80,7 +104,8 @@ internal class PlaybackRequests(
     }
 
     private fun submit(
-        index: Int, provider: MusicProvider?, prepare: suspend () -> Pair<MediaController, List<MediaItem>>?,
+        index: Int, provider: MusicProvider?, fromRemote: Boolean = false,
+        prepare: suspend () -> Pair<MediaController, List<MediaItem>>?,
     ) {
         beginSelection()
         val next = scope.launch(start = CoroutineStart.LAZY) {
@@ -92,10 +117,12 @@ internal class PlaybackRequests(
                 request = null
                 retireContinuation()
                 onError(null)
-                RuntimeAccess.selected(items[index].queueSlotId())
+                val slot = items[index].queueSlotId()
+                RuntimeAccess.selected(slot)
                 player.setMediaItems(items, index, 0)
                 player.prepare()
                 player.play()
+                if (!fromRemote && slot != null) selections.tryEmit(slot)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {

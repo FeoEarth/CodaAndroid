@@ -90,7 +90,7 @@ internal object CodaWire {
         for (source in manifest.sources) declarations.put(source.id, JSONObject().put("requires", JSONArray(source.requires.toList())))
         val locales = JSONObject()
         fun local(path: String) = File(directory, path).canonicalFile.also {
-            require(it.toPath().startsWith(directory.canonicalFile.toPath()))
+            require(it.startsWith(directory.canonicalFile))
         }
         var remaining = LIMIT.toLong()
         manifest.locales?.let { folder ->

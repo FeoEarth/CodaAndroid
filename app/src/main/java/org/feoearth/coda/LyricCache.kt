@@ -5,9 +5,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
-import java.nio.file.AtomicMoveNotSupportedException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 
 internal data class LyricChoice(val source: LyricSource = LyricSource.Automatic, val recording: Track? = null)
@@ -208,11 +205,7 @@ internal class LyricCache(
         val temp = File.createTempFile("lyrics-", ".tmp", directory)
         try {
             temp.outputStream().use { it.write(bytes) }
-            try {
-                Files.move(temp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-            } catch (_: AtomicMoveNotSupportedException) {
-                Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
-            }
+            StorageFiles.move(temp, file, allowNonAtomic = true)
         } finally {
             temp.delete()
         }
@@ -220,10 +213,17 @@ internal class LyricCache(
 
     private fun digest(raw: String) = Hashing.sha256Hex(raw)
 
-    private companion object {
-        const val MaxEntryBytes = 2L * 1024 * 1024
-        const val RESULT_INDEX_REFRESH_MS = 60_000L
-        const val PERSIST_TOUCH_INTERVAL_MS = 60 * 60_000L
+    companion object {
+        private const val MaxEntryBytes = 2L * 1024 * 1024
+        private const val RESULT_INDEX_REFRESH_MS = 60_000L
+        private const val PERSIST_TOUCH_INTERVAL_MS = 60 * 60_000L
+        private val instances = java.util.concurrent.ConcurrentHashMap<String, LyricCache>()
+
+        fun obtain(context: android.content.Context): LyricCache {
+            val dir = File(context.applicationContext.filesDir, "lyrics")
+            val key = runCatching { dir.canonicalPath }.getOrDefault(dir.absolutePath)
+            return instances.getOrPut(key) { LyricCache(dir) }
+        }
     }
 }
 

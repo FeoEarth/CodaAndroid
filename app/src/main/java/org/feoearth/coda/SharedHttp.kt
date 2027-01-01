@@ -20,18 +20,20 @@ internal object SharedHttp {
 
     val connectionPool = ConnectionPool(16, 5, TimeUnit.MINUTES)
 
-    private val defaults = OkHttpClient.Builder()
-        .dispatcher(dispatcher)
-        .eventListenerFactory(HttpDiagnostics)
-        .connectionSpecs(listOf(okhttp3.ConnectionSpec.MODERN_TLS))
-        .connectionPool(connectionPool)
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
-        .writeTimeout(20, TimeUnit.SECONDS)
-        .build()
+    private val defaults: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .dispatcher(dispatcher)
+            .eventListenerFactory(HttpDiagnostics)
+            .connectionSpecs(listOf(okhttp3.ConnectionSpec.MODERN_TLS))
+            .connectionPool(connectionPool)
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
+            .writeTimeout(20, TimeUnit.SECONDS)
+            .build()
+    }
 
     val verifier get() = defaults.hostnameVerifier
-    val base: OkHttpClient = PluginRouting.secure(defaults.newBuilder()).build()
+    val base: OkHttpClient by lazy { PluginRouting.secure(defaults.newBuilder()).build() }
 
     // CVE-2026-111943: compromised eMudhra (emSign) intermediate CA SPKI SHA-256 digests,
     // matching OkHttp 4.12.1 CertificateBlocklist for non-RealConnection TLS sockets.
@@ -62,7 +64,8 @@ internal object SharedHttp {
         try {
             val versions = okhttp3.ConnectionSpec.MODERN_TLS.tlsVersions.orEmpty().map { it.javaName }
             tls.enabledProtocols = tls.enabledProtocols.filter { it in versions }.toTypedArray()
-            tls.sslParameters = tls.sslParameters.apply {
+            // On API 23 createSocket carries the peer hostname. Always verify it after the handshake.
+            if (android.os.Build.VERSION.SDK_INT >= 24) tls.sslParameters = tls.sslParameters.apply {
                 endpointIdentificationAlgorithm = "HTTPS"
                 if (SourceAddresses.literal(target.host) == null)
                     serverNames = listOf(javax.net.ssl.SNIHostName(target.host))
@@ -78,32 +81,34 @@ internal object SharedHttp {
         }
     }
 
-    val imageClient: OkHttpClient = base.newBuilder()
-        .followRedirects(false)
-        .followSslRedirects(false)
-        .addInterceptor { chain ->
-            // OkHttp skips Dns.lookup for IP literals. Check the initial address
-            // and every redirect before opening the socket, including on cache misses.
-            val original = chain.request()
-            if (!original.url.isHttps || original.method !in setOf("GET", "HEAD")) throw java.io.IOException("封面需要 HTTPS")
-            var request = original.newBuilder().removeHeader("Authorization").removeHeader("Cookie")
-                .removeHeader("Cookie2").removeHeader("Proxy-Authorization").removeHeader("Host").build()
-            for (hop in 0..8) {
-                val url = request.url
-                PluginNetworkPolicy.url(url.toString(), { true }, setOf(url.host))
-                val response = chain.proceed(request)
-                val next = response.header("Location")?.takeIf { response.isRedirect }?.let(url::resolve)
-                    ?: return@addInterceptor response
-                response.close()
-                if (next.scheme != url.scheme) throw java.io.IOException("封面重定向协议不符")
-                request = if (next.originKey() == url.originKey()) request.newBuilder().url(next).build()
-                    else Request.Builder().url(next).method(request.method, null).build()
+    val imageClient: OkHttpClient by lazy {
+        base.newBuilder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .addInterceptor { chain ->
+                // OkHttp skips Dns.lookup for IP literals. Check the initial address
+                // and every redirect before opening the socket, including on cache misses.
+                val original = chain.request()
+                if (!original.url.isHttps || original.method !in setOf("GET", "HEAD")) throw java.io.IOException("封面需要 HTTPS")
+                var request = original.newBuilder().removeHeader("Authorization").removeHeader("Cookie")
+                    .removeHeader("Cookie2").removeHeader("Proxy-Authorization").removeHeader("Host").build()
+                for (hop in 0..8) {
+                    val url = request.url
+                    PluginNetworkPolicy.url(url.toString(), { true }, setOf(url.host))
+                    val response = chain.proceed(request)
+                    val next = response.header("Location")?.takeIf { response.isRedirect }?.let(url::resolve)
+                        ?: return@addInterceptor response
+                    response.close()
+                    if (next.scheme != url.scheme) throw java.io.IOException("封面重定向协议不符")
+                    request = if (next.originKey() == url.originKey()) request.newBuilder().url(next).build()
+                        else Request.Builder().url(next).method(request.method, null).build()
+                }
+                throw java.io.IOException("封面重定向次数过多")
             }
-            throw java.io.IOException("封面重定向次数过多")
-        }
-        .connectTimeout(8, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
-        .build()
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .build()
+    }
 }
 
 /** Propagate platform throttling without exposing URLs, request headers or response bodies. */

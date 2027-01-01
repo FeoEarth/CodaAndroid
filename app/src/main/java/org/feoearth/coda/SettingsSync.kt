@@ -24,12 +24,14 @@ internal fun syncDate(millis: Long): String =
 
 @Composable
 internal fun HandoffSettingsContent(sync: DeviceSync) {
+    val caps = rememberTvSettingsCapabilities()
     val cloud = sync.icloud
     val connected = sync.connected
     val supported = android.os.Build.VERSION.SDK_INT >= 28 && cloud.supported
+    val allowSharedFolder = !caps.tvActive || caps.canOpenDocumentTree
     val ready = !sync.working && !cloud.working && (!supported || !cloud.module.busy)
-    var useCloud by remember(connected, cloud.connected, supported) {
-        mutableStateOf(supported && (!connected || cloud.connected))
+    var useCloud by remember(connected, cloud.connected, supported, allowSharedFolder) {
+        mutableStateOf(supported && (!connected || cloud.connected || !allowSharedFolder))
     }
     var pickerError by remember { mutableStateOf<String?>(null) }
     var confirmFolder by remember { mutableStateOf(false) }
@@ -50,11 +52,12 @@ internal fun HandoffSettingsContent(sync: DeviceSync) {
             append(stringResource(R.string.device_sync_summary))
             if (connected && supported) append("\n" + stringResource(R.string.device_sync_method_hint))
             if (!supported) append("\n" + stringResource(R.string.device_sync_unsupported))
+            if (caps.tvActive && !allowSharedFolder) append("\n当前电视不支持系统共享文件夹选择器，建议使用 iCloud 或「电视互联」局域网同步。")
         }) {
             val method = stringResource(R.string.device_sync_method)
             val shared = stringResource(R.string.device_sync_shared)
             val icloud = stringResource(R.string.device_sync_icloud)
-            if (connected || !supported || !ready) SettingsLine(method, if (useCloud) icloud else shared)
+            if (connected || !supported || !ready || !allowSharedFolder) SettingsLine(method, if (useCloud) icloud else shared)
             else SettingsChoice(method, useCloud, listOf(true, false), { if (it) icloud else shared }) {
                 useCloud = it
                 pickerError = null

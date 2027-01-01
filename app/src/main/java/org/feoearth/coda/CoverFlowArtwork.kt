@@ -39,24 +39,24 @@ internal object CoverFlowArtworkSpec {
     const val PREFETCH_AHEAD = 7
     const val MAX_PREFETCH_CONCURRENCY = 3
 
-    fun resolve(rawArtwork: String, offlineFile: File?): CoverFlowArtworkTarget =
-        fromData(offlineFile ?: coverUrl(rawArtwork, ARTWORK_PX))
+    fun resolve(rawArtwork: String, offlineFile: File?, pixels: Int = ARTWORK_PX): CoverFlowArtworkTarget =
+        fromData(offlineFile ?: coverUrl(rawArtwork, pixels), pixels)
 
-    fun fromData(data: Any): CoverFlowArtworkTarget = if (data is File) {
-        CoverFlowArtworkTarget(data, "coda:coverflow:file:${data.absolutePath}:$ARTWORK_PX")
+    fun fromData(data: Any, pixels: Int = ARTWORK_PX): CoverFlowArtworkTarget = if (data is File) {
+        CoverFlowArtworkTarget(data, "coda:coverflow:file:${data.absolutePath}:$pixels")
     } else {
-        CoverFlowArtworkTarget(data, "coda:coverflow:url:$data:$ARTWORK_PX")
+        CoverFlowArtworkTarget(data, "coda:coverflow:url:$data:$pixels")
     }
 
-    fun resolve(context: Context, rawArtwork: String): CoverFlowArtworkTarget {
+    fun resolve(context: Context, rawArtwork: String, pixels: Int = ARTWORK_PX): CoverFlowArtworkTarget {
         val offlineFile = OfflineMetadataStore.obtain(context).artworkFile(rawArtwork)
-        return resolve(rawArtwork, offlineFile)
+        return resolve(rawArtwork, offlineFile, pixels)
     }
 
-    fun buildRequest(context: Context, target: CoverFlowArtworkTarget): ImageRequest =
+    fun buildRequest(context: Context, target: CoverFlowArtworkTarget, pixels: Int = ARTWORK_PX): ImageRequest =
         ImageRequest.Builder(context)
             .data(target.data)
-            .size(Size(ARTWORK_PX, ARTWORK_PX))
+            .size(Size(pixels, pixels))
             .precision(Precision.INEXACT)
             .memoryCacheKey(target.cacheKey)
             .diskCacheKey(target.cacheKey)
@@ -172,17 +172,20 @@ internal class CoverFlowPrefetchQueue(
 }
 
 @Composable
-internal fun rememberCoverFlowPrefetchQueue(context: Context): CoverFlowPrefetchQueue {
+internal fun rememberCoverFlowPrefetchQueue(
+    context: Context,
+    pixels: Int = CoverFlowArtworkSpec.ARTWORK_PX,
+): CoverFlowPrefetchQueue {
     val scope = rememberCoroutineScope()
     val appContext = remember(context) { context.applicationContext }
-    val queue = remember(appContext, scope) {
+    val queue = remember(appContext, scope, pixels) {
         val loader = appContext.imageLoader
         CoverFlowPrefetchQueue(
             scope = scope,
             maxConcurrency = CoverFlowArtworkSpec.MAX_PREFETCH_CONCURRENCY,
             isCached = { cacheKey -> loader.memoryCache?.get(MemoryCache.Key(cacheKey)) != null },
             load = { target ->
-                val request = CoverFlowArtworkSpec.buildRequest(appContext, target)
+                val request = CoverFlowArtworkSpec.buildRequest(appContext, target, pixels)
                 loader.execute(request)
             },
         )

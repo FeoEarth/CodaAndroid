@@ -25,9 +25,9 @@ internal object Hex {
 }
 
 internal object Hashing {
-    private val sha256Local = ThreadLocal.withInitial { MessageDigest.getInstance("SHA-256") }
-    private val md5Local = ThreadLocal.withInitial { MessageDigest.getInstance("MD5") }
-    private val sha1Local = ThreadLocal.withInitial { MessageDigest.getInstance("SHA-1") }
+    private val sha256Local = threadLocalValue { MessageDigest.getInstance("SHA-256") }
+    private val md5Local = threadLocalValue { MessageDigest.getInstance("MD5") }
+    private val sha1Local = threadLocalValue { MessageDigest.getInstance("SHA-1") }
 
     fun sha256Bytes(input: ByteArray): ByteArray {
         val md = sha256Local.get()!!

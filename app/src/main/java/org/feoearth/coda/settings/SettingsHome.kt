@@ -22,28 +22,45 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 internal val LocalSettingsCategory = compositionLocalOf<SettingsPage?> { null }
 
-/** Use the actual pane width after hinges and insets. Leave room for larger text. */
-internal fun settingsSidebarWidth(available: Dp, fontScale: Float): Dp? {
+/**
+ * Use the actual pane width after hinges and insets. Leave room for larger text.
+ * Standard Android TV (720p/1080p/4K) reports 960dp logical width, which becomes ~872dp
+ * after 44dp horizontal overscan on each side; TV mode keeps the tablet two-pane layout down to 680dp.
+ */
+internal fun settingsSidebarWidth(available: Dp, fontScale: Float, tv: Boolean = false): Dp? {
     val extra = (fontScale - 1f).coerceIn(0f, 1f)
+    if (tv) {
+        if (available < (680 + extra * 100).dp) return null
+        return (available * .32f).coerceIn((256 + extra * 36).dp, 340.dp)
+    }
     if (available < (960 + extra * 240).dp) return null
     return (available * .33f).coerceIn((320 + extra * 80).dp, 420.dp)
 }
 
 @Composable
-private fun Category(page: SettingsPage, content: @Composable () -> Unit) {
+private fun Category(page: SettingsPage, navigate: (SettingsPage) -> Unit, content: @Composable () -> Unit) {
     val current = LocalSettingsCategory.current
+    val tvFocus = LocalTvSettingsFocus.current
+    val focusMod = if (tvFocus != null) Modifier.focusRequester(tvFocus.requesterFor(page)) else Modifier
     if (current == null) {
-        content()
+        if (tvFocus != null) Box(focusMod) { content() } else content()
         return
     }
     val active = current == page
     val highlight by animateColorAsState(if (active) MaterialTheme.colorScheme.primary.copy(alpha = .13f) else Color.Transparent,
         tween(if (LocalReducedMotion.current) 0 else 150), label = "Settings selection")
-    Box(Modifier.drawBehind { if (highlight.alpha > 0f) drawRect(highlight) }.semantics { selected = active }) { content() }
+    val entry = if (tvFocus == null) focusMod else focusMod.onPreviewKeyEvent {
+        if (it.type != KeyEventType.KeyDown || it.key != Key.DirectionRight) return@onPreviewKeyEvent false
+        navigate(page)
+        true
+    }
+    Box(entry.drawBehind { if (highlight.alpha > 0f) drawRect(highlight) }.semantics { selected = active }) { content() }
 }
 
 /** The iOS 0.1.6 section order, with Android's extra destinations in their own domains. */
@@ -53,7 +70,23 @@ internal fun SettingsHome(
     navigate: (SettingsPage) -> Unit, sync: @Composable () -> Unit,
 ) {
     val extensions = RuntimeSafety.mode.extensions
+    val tv = LocalTvEnvironment.current.active
     SettingsList(modifier, inset, bottom) {
+        if (tv) {
+            item("tv-hub") {
+                val coordinator = remember { CodaApplication.currentOrNull()?.tvConnect }
+                val runtime = coordinator?.state?.collectAsStateWithLifecycle()?.value
+                val badge = when {
+                    runtime == null || !runtime.enabled -> "互联已关"
+                    runtime.onlineDeviceIds.isNotEmpty() -> "已连 ${runtime.onlineDeviceIds.size} 台"
+                    runtime.running -> "待连接"
+                    else -> null
+                }
+                SettingsSection {
+                    PageLink(SettingsPage.TvDisplay, TvIcons.Tv, navigate, value = badge)
+                }
+            }
+        }
         item("accounts") { accounts() }
         item("preferences") {
             SettingsSection {
@@ -61,7 +94,7 @@ internal fun SettingsHome(
                 SettingsDivider(withIcon = true)
                 PageLink(SettingsPage.Playback, SettingsIcons.Playback, navigate)
                 SettingsDivider(withIcon = true)
-                Category(SettingsPage.AutoMix) { AutoMixSettingsLink { navigate(SettingsPage.AutoMix) } }
+                Category(SettingsPage.AutoMix, navigate) { AutoMixSettingsLink { navigate(SettingsPage.AutoMix) } }
                 SettingsDivider(withIcon = true)
                 PageLink(SettingsPage.Lyrics, SettingsIcons.Lyrics, navigate)
             }
@@ -102,7 +135,7 @@ private fun PageLink(
     page: SettingsPage, icon: ImageVector, navigate: (SettingsPage) -> Unit,
     value: String? = null, badge: (@Composable () -> Unit)? = null,
 ) {
-    Category(page) {
+    Category(page, navigate) {
         SettingsLine(page.displayTitle(), value, icon, kind = SettingsRowKind.Page, trailing = badge) { navigate(page) }
     }
 }

@@ -68,7 +68,11 @@ private fun logPage(
             result = withContext(Dispatchers.IO) {
                 runRequest {
                     val request = if (recent) source.copy(untilMs = System.currentTimeMillis()) else source
-                    val rows = CodaLogger.read(request, PAGE_SIZE + 1, index * PAGE_SIZE)
+                    val rows = if (recent) {
+                        CodaLogger.readLive(request, PAGE_SIZE)
+                    } else {
+                        CodaLogger.read(request, PAGE_SIZE + 1, index * PAGE_SIZE)
+                    }
                     LogPage(rows.take(PAGE_SIZE), !recent && rows.size > PAGE_SIZE, untilMs = request.untilMs)
                 }.getOrElse { LogPage(emptyList(), false, failed = true) }
             }
@@ -92,6 +96,7 @@ internal fun LogViewer(
 ) {
     val config by CodaLogger.config.collectAsStateWithLifecycle()
     val cleared by CodaLogger.cleared.collectAsStateWithLifecycle()
+    val tv = LocalTvEnvironment.current.active
     var query by rememberSaveable { mutableStateOf("") }
     var module by rememberSaveable { mutableStateOf<LogModule?>(null) }
     var level by rememberSaveable { mutableStateOf<LogLevel?>(null) }
@@ -141,6 +146,39 @@ internal fun LogViewer(
             refresh()
             scroll.scrollToItem(0)
         }
+    }
+
+    if (tv && !grouped) {
+        TvMasterDetailLogViewer(
+            screen = screen,
+            modifier = modifier,
+            inset = inset,
+            bottom = bottom,
+            config = config,
+            cleared = cleared,
+            recent = recent,
+            live = live,
+            paused = paused,
+            onPausedChange = { paused = it },
+            query = query,
+            onQueryChange = { query = it.take(100); refresh() },
+            module = module,
+            onModuleChange = { module = it; refresh() },
+            level = level,
+            onLevelChange = { level = it; refresh() },
+            period = period,
+            onPeriodChange = { period = it; refresh() },
+            trace = trace,
+            onFocusTrace = ::focus,
+            page = page,
+            hasOlder = result?.hasOlder == true,
+            onChangePage = ::changePage,
+            result = result,
+            entries = entries,
+            onRetry = { retry++ },
+            onRefresh = ::refresh,
+        )
+        return
     }
 
     LazyColumn(modifier.fillMaxSize(), state = scroll,
@@ -195,11 +233,13 @@ internal fun LogViewer(
         item("actions") {
             SettingsSection {
                 ExportLogLine(exporter, if (trace == null) "导出全部匹配记录" else "导出完整链路", enabled = entries.isNotEmpty())
-                SettingsDivider(withIcon = true)
-                SettingsLine("复制本页", "${entries.size} 条", icon = SettingsIcons.Document, accent = true,
-                    enabled = entries.isNotEmpty()) {
-                    scope.launch {
-                        copy(withContext(Dispatchers.Default) { entries.joinToString("\n") { it.text() } })
+                if (!tv) {
+                    SettingsDivider(withIcon = true)
+                    SettingsLine("复制本页", "${entries.size} 条", icon = SettingsIcons.Document, accent = true,
+                        enabled = entries.isNotEmpty()) {
+                        scope.launch {
+                            copy(withContext(Dispatchers.Default) { entries.joinToString("\n") { it.text() } })
+                        }
                     }
                 }
             }
@@ -233,9 +273,288 @@ internal fun LogViewer(
     }
 }
 
+private val tvQuickModules = listOf(
+    null,
+    LogModule.TV,
+    LogModule.PLAYBACK,
+    LogModule.SOURCE,
+    LogModule.PLUGIN,
+    LogModule.NETWORK,
+    LogModule.CRASH,
+)
+
+@Composable
+private fun TvMasterDetailLogViewer(
+    screen: SettingsPage,
+    modifier: Modifier,
+    inset: Dp,
+    bottom: Dp,
+    config: LogConfig,
+    cleared: Long,
+    recent: Boolean,
+    live: Boolean,
+    paused: Boolean,
+    onPausedChange: (Boolean) -> Unit,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    module: LogModule?,
+    onModuleChange: (LogModule?) -> Unit,
+    level: LogLevel?,
+    onLevelChange: (LogLevel?) -> Unit,
+    period: LogPeriod,
+    onPeriodChange: (LogPeriod) -> Unit,
+    trace: String?,
+    onFocusTrace: (String?) -> Unit,
+    page: Int,
+    hasOlder: Boolean,
+    onChangePage: (Int) -> Unit,
+    result: LogPage?,
+    entries: List<LogEntry>,
+    onRetry: () -> Unit,
+    onRefresh: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val cardColor = LocalSettingsCardColor.current ?: settingsCardColor(wide = true)
+    var selectedKey by remember(entries, trace) { mutableStateOf<String?>(entries.firstOrNull()?.let { "${it.atMs}:${it.spanId}" }) }
+    val selected = remember(entries, selectedKey) {
+        entries.firstOrNull { "${it.atMs}:${it.spanId}" == selectedKey } ?: entries.firstOrNull()
+    }
+    var showSearch by rememberSaveable { mutableStateOf(false) }
+
+    Column(
+        modifier = modifier.fillMaxSize().padding(start = inset, end = inset, top = 8.dp, bottom = bottom + 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (screen == SettingsPage.Performance && trace == null) {
+            PerformanceSummary(config.mode, cleared)
+        }
+        // Compact D-pad chip bar for fast filtering without tedious dropdowns.
+        androidx.compose.foundation.lazy.LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (trace != null) {
+                item("trace-back") {
+                    TvGlassPillButton(onClick = { onFocusTrace(null) }, prominent = true) {
+                        Text("返回筛选列表", fontSize = 13.sp)
+                    }
+                }
+            } else {
+                if (recent) {
+                    item("live-toggle") {
+                        TvGlassPillButton(
+                            onClick = { onPausedChange(!paused) },
+                            selected = live,
+                            enabled = config.mode != LogMode.OFF,
+                        ) {
+                            Text(if (live) "自动刷新中" else "已暂停刷新", fontSize = 13.sp)
+                        }
+                    }
+                } else {
+                    item("refresh") {
+                        TvGlassPillButton(onClick = onRefresh) {
+                            Text("刷新", fontSize = 13.sp)
+                        }
+                    }
+                    item("period") {
+                        val nextPeriod = LogPeriod.entries[(period.ordinal + 1) % LogPeriod.entries.size]
+                        TvGlassPillButton(onClick = { onPeriodChange(nextPeriod) }, selected = period != LogPeriod.All) {
+                            Text(period.title, fontSize = 13.sp)
+                        }
+                    }
+                }
+                if (screen != SettingsPage.Errors) {
+                    item("level-cycle") {
+                        val levels = listOf(null, LogLevel.ERROR, LogLevel.WARN, LogLevel.INFO, LogLevel.DEBUG)
+                        val next = levels[(levels.indexOf(level) + 1) % levels.size]
+                        TvGlassPillButton(onClick = { onLevelChange(next) }, selected = level != null) {
+                            Text(level?.name ?: "全部级别", fontSize = 13.sp)
+                        }
+                    }
+                }
+                tvQuickModules.forEach { mod ->
+                    item("mod-${mod?.name ?: "all"}") {
+                        TvGlassPillButton(onClick = { onModuleChange(mod) }, selected = module == mod) {
+                            Text(mod?.title ?: "全部模块", fontSize = 13.sp)
+                        }
+                    }
+                }
+                item("search-toggle") {
+                    TvGlassPillButton(onClick = { showSearch = !showSearch }, selected = showSearch || query.isNotBlank()) {
+                        Text(if (query.isBlank()) "关键词搜索" else "搜索：$query", fontSize = 13.sp)
+                    }
+                }
+            }
+        }
+
+        if (showSearch && trace == null) {
+            SettingsInput(
+                value = query,
+                onValueChange = onQueryChange,
+                label = "搜索插件、事件、错误码或 Trace ID（支持手机实时打字）",
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
+        // Master-Detail split panes for 10-foot readability.
+        Row(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            // Left: entry list
+            androidx.compose.material3.Surface(
+                modifier = Modifier.weight(0.46f).fillMaxHeight(),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                color = cardColor,
+            ) {
+                if (entries.isEmpty()) {
+                    Box(Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
+                        when {
+                            result == null -> Text("正在读取…", color = colors.onSurfaceVariant, fontSize = 15.sp)
+                            result.failed -> TvGlassPillButton(onClick = onRetry) { Text("读取失败，重试", fontSize = 14.sp) }
+                            else -> Text("暂无匹配记录", color = colors.onSurfaceVariant, fontSize = 15.sp)
+                        }
+                    }
+                } else {
+                    Column(Modifier.fillMaxSize()) {
+                        LazyColumn(
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            contentPadding = PaddingValues(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            itemsIndexed(entries, key = { idx, e -> "${e.atMs}:${e.spanId}:$idx" }) { _, entry ->
+                                val key = "${entry.atMs}:${entry.spanId}"
+                                val active = key == "${selected?.atMs}:${selected?.spanId}"
+                                val accent = entry.level == LogLevel.ERROR || entry.level == LogLevel.WARN
+                                val title = entry.plugin?.let { "${it.id} · ${it.stage.label}" } ?: entry.name
+                                val sub = buildString {
+                                    append("${logTime(entry.atMs)} · ${entry.module.title} · ${entry.level.name}")
+                                    entry.elapsedMs?.let { append(" · ${it}ms") }
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .tvFocusableSurface(
+                                            shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                                            scaleFocused = 1.015f,
+                                            selected = active,
+                                            onFocused = {
+                                                selectedKey = key
+                                                if (live) onPausedChange(true)
+                                            },
+                                            onClick = {
+                                                selectedKey = key
+                                                if (trace == null) onFocusTrace(entry.traceId)
+                                            },
+                                        )
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            text = title,
+                                            fontSize = 14.sp,
+                                            lineHeight = 19.sp,
+                                            color = if (accent) colors.primary else colors.onSurface,
+                                            maxLines = 1,
+                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = sub,
+                                            fontSize = 12.sp,
+                                            lineHeight = 16.sp,
+                                            color = colors.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    entry.value?.let {
+                                        Text(it.toString(), fontSize = 12.sp, color = colors.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
+                        if (page > 0 || hasOlder) {
+                            SettingsDivider()
+                            LogPager(page, hasOlder, onChangePage)
+                        }
+                    }
+                }
+            }
+
+            // Right: focused entry inspector
+            androidx.compose.material3.Surface(
+                modifier = Modifier.weight(0.54f).fillMaxHeight(),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                color = cardColor,
+            ) {
+                if (selected == null) {
+                    Box(Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
+                        Text("移动遥控器焦点浏览左侧日志详情", color = colors.onSurfaceVariant, fontSize = 15.sp)
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier.fillMaxSize().padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            text = selected.plugin?.let { "${it.id} · ${it.stage.label}" } ?: selected.name,
+                            fontSize = 17.sp,
+                            lineHeight = 23.sp,
+                            color = if (selected.level == LogLevel.ERROR || selected.level == LogLevel.WARN) colors.primary else colors.onSurface,
+                        )
+                        Text(
+                            text = buildString {
+                                append("${logTime(selected.atMs)} · ${selected.module.title} · ${selected.level.name}")
+                                selected.value?.let { append(" · value=$it") }
+                                selected.elapsedMs?.let { append(" · 耗时 $it ms") }
+                            },
+                            fontSize = 13.sp,
+                            color = colors.onSurfaceVariant,
+                        )
+                        SettingsDivider()
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .tvReadableBlock()
+                                .padding(8.dp),
+                        ) {
+                            Text(
+                                text = buildString {
+                                    if (selected.description.isNotBlank()) appendLine(selected.description)
+                                    appendLine("Trace ID  ${selected.traceId}")
+                                    appendLine("Span ID   ${selected.spanId}")
+                                    selected.parentId?.let { appendLine("Parent    $it") }
+                                },
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 14.sp,
+                                lineHeight = 20.sp,
+                                color = colors.onSurface,
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+                        ) {
+                            if (trace == null) {
+                                TvGlassPillButton(onClick = { onFocusTrace(selected.traceId) }, prominent = true) {
+                                    Text("查看完整 Trace 链路", fontSize = 13.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun LogPager(page: Int, hasOlder: Boolean, change: (Int) -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         TextButton(onClick = { change(page - 1) }, enabled = page > 0) { Text("上一页") }
         Text("第 ${page + 1} 页", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         TextButton(onClick = { change(page + 1) }, enabled = hasOlder) { Text("下一页") }
@@ -260,7 +579,7 @@ private fun LogEntryCard(entry: LogEntry, copy: (String) -> Unit, focus: (() -> 
                 if (focus != null) appendLine("Trace ID  ${entry.traceId}")
                 append("Span ID   ${entry.spanId}")
                 entry.parentId?.let { append("\nParent    $it") }
-            }, Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+            }, Modifier.padding(horizontal = 16.dp, vertical = 6.dp).tvReadableBlock(),
                 fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 17.sp)
             SettingsDivider()
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -304,11 +623,13 @@ private fun PerformanceSummary(mode: LogMode, cleared: Long) {
         }
     }
     SettingsSection("本次播放会话", footer = "仅统计实际观测到的输出，播放状态变化不会代替音频输出时间。下方为留存的性能日志。") {
-        if (!enabled) SettingsLine("当前未记录性能", subtitle = "选择标准或详细诊断模式后采集")
-        else if (metrics.isEmpty()) SettingsLine("尚无播放样本")
-        else metrics.forEachIndexed { index, metric ->
-            if (index > 0) SettingsDivider()
-            SettingsLine(metric.title, metric.value, subtitle = metric.subtitle)
+        Column(Modifier.fillMaxWidth().tvReadableBlock()) {
+            if (!enabled) SettingsLine("当前未记录性能", subtitle = "选择标准或详细诊断模式后采集")
+            else if (metrics.isEmpty()) SettingsLine("尚无播放样本")
+            else metrics.forEachIndexed { index, metric ->
+                if (index > 0) SettingsDivider()
+                SettingsLine(metric.title, metric.value, subtitle = metric.subtitle)
+            }
         }
     }
 }

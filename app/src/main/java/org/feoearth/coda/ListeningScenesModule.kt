@@ -157,22 +157,22 @@ internal fun SceneShelf(
             when (issue) {
                 SceneIssue.Service -> if (showService) {
                     val plugin = PluginHub.owner(provider.sourceId)
-                    TextButton(onClick = { settings?.invoke(plugin, SettingsPage.PluginService) },
+                    TextButton(modifier = Modifier.tvControlOutline(CircleShape), onClick = { settings?.invoke(plugin, SettingsPage.PluginService) },
                         enabled = settings != null && plugin != null) {
                         val code = if (shelf.issue == SceneIssue.Service) shelf.failureCode else playbackCode
                         Text(stringResource(sceneServiceLabel(code)), maxLines = 1)
                     }
                     if (shelf.issue == SceneIssue.Service && shelf.mayRetry) {
-                        TextButton(onClick = retry) { Text(stringResource(R.string.home_scenes_retry), maxLines = 1) }
+                        TextButton(modifier = Modifier.tvControlOutline(CircleShape), onClick = retry) { Text(stringResource(R.string.home_scenes_retry), maxLines = 1) }
                     }
                 }
                 SceneIssue.Permission -> {
                     val plugin = PluginHub.owner(provider.sourceId)
-                    TextButton(onClick = { settings?.invoke(plugin, SettingsPage.PluginPermissions) },
+                    TextButton(modifier = Modifier.tvControlOutline(CircleShape), onClick = { settings?.invoke(plugin, SettingsPage.PluginPermissions) },
                         enabled = settings != null && plugin != null) { Text(SettingsPage.PluginPermissions.title) }
                 }
-                SceneIssue.Login -> TextButton(onClick = login) { Text(stringResource(R.string.home_scenes_login)) }
-                SceneIssue.Retry -> TextButton(onClick = retry, enabled = !shelf.refreshing) {
+                SceneIssue.Login -> TextButton(modifier = Modifier.tvControlOutline(CircleShape), onClick = login) { Text(stringResource(R.string.home_scenes_login)) }
+                SceneIssue.Retry -> TextButton(modifier = Modifier.tvControlOutline(CircleShape), onClick = retry, enabled = !shelf.refreshing) {
                     Text(stringResource(R.string.home_scenes_retry), maxLines = 1)
                 }
                 null -> {
@@ -195,7 +195,8 @@ internal fun ListeningScenesModule(
     val scale = LocalDensity.current.fontScale.coerceIn(.85f, 1.6f)
     val shown = scenes.ifEmpty { ListeningScene.preferences }
     val placeholder = fetching && scenes.isEmpty()
-    val rows = sceneRowCount(shown.size)
+    val maxRows = if (LocalTvEnvironment.current.active) 2 else Int.MAX_VALUE
+    val rows = sceneRowCount(shown.size).coerceAtMost(maxRows)
     val columns = (shown.size + rows - 1) / rows
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val width = constraints.maxWidth
@@ -238,10 +239,12 @@ private fun ListeningModeCard(scene: ListeningScene, side: Dp, scale: Float, loa
     val fallback = remember(scene.mode) { Color(ListeningMood.of(scene.mode).palette.first() or 0xff000000.toInt()) }
     val titleStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = (14f * scale / LocalDensity.current.fontScale).sp,
         fontWeight = FontWeight.SemiBold, shadow = Shadow(Color.Black.copy(alpha = .25f), Offset(0f, 1f), 3f))
+    val action = if (LocalTvEnvironment.current.active) Modifier.tvFocusableSurface(
+        shape = shape, enabled = enabled && !loading, selected = current, onClick = onClick,
+    ) else Modifier.clickable(null, pressIndication(PressFeedback.Card), enabled = enabled && !loading,
+        onClickLabel = stringResource(R.string.home_scenes_play), role = Role.Button, onClick = onClick)
     Box(Modifier.size(side).alpha(if (enabled) 1f else .55f)
-        .semantics { selected = current }
-        .clickable(null, pressIndication(PressFeedback.Card), enabled = enabled && !loading,
-            onClickLabel = stringResource(R.string.home_scenes_play), role = Role.Button, onClick = onClick)
+        .semantics { selected = current }.then(action)
         .clip(shape).background(fallback).border(.5.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = .08f), shape)) {
         artwork?.let { card ->
             Image(card.backdrop.asImageBitmap(), null, Modifier.matchParentSize(), contentScale = ContentScale.FillBounds)

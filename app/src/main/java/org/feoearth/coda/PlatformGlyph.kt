@@ -85,7 +85,8 @@ internal object PlatformGlyph {
         if (bounds.isEmpty) return null
         val scale = minOf(1f, 12f / maxOf(bounds.width(), bounds.height()))
         // API 26 provides the outline including holes. Equal distances denote a new contour.
-        val points = path.approximate(.025f)
+        val points = if (android.os.Build.VERSION.SDK_INT >= 26) path.approximate(.025f)
+            else sampleContours(path) ?: return null
         if (points.size !in 9..6144) return null
         val nodes = ArrayList<PathNode>(points.size / 3)
         for (i in points.indices step 3) {
@@ -98,6 +99,30 @@ internal object PlatformGlyph {
         }
         nodes += PathNode.Close
         return vector(nodes, true)
+    }
+
+    // Match Path.approximate's repeated distance at each contour boundary, including holes.
+    private fun sampleContours(path: Path): FloatArray? {
+        val measure = android.graphics.PathMeasure(path, true)
+        val point = FloatArray(2)
+        val points = FloatArray(6144)
+        var index = 0
+        var distance = 0f
+        do {
+            val length = measure.length
+            if (length <= 0f) continue
+            val steps = kotlin.math.ceil(length / .15f).toInt()
+            if (steps >= (points.size - index) / 3) return null
+            for (step in 0..steps) {
+                val offset = length * (step.toFloat() / steps)
+                if (!measure.getPosTan(offset, point, null)) return null
+                points[index++] = distance + offset
+                points[index++] = point[0]
+                points[index++] = point[1]
+            }
+            distance += length
+        } while (measure.nextContour())
+        return points.copyOf(index)
     }
 
     private val whitespace = Regex("\\s+")

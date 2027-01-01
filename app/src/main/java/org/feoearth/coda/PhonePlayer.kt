@@ -60,16 +60,23 @@ internal fun PhoneMiniPlayer(
     model: CodaModel, shared: PlayerSharedLayout, openPlayer: () -> Unit, landscape: Boolean = false, compact: Boolean = false,
 ) {
     val track = model.current
+    val route by CodaConnectRouter.state.collectAsState()
     val enabled = track != null
     val height = if (landscape) LandscapeChromeMetrics.barHeight else 52.dp
     val control = if (landscape || compact) 36.dp else 42.dp
-    PlayerMiniSurface(shared, height, enabled, openPlayer, seekModel = model.takeIf { landscape }) {
+    PlayerMiniSurface(shared, height, enabled || LocalRemoteTarget.current != null, openPlayer, seekModel = model.takeIf { landscape }) {
         Row(Modifier.fillMaxWidth().heightIn(min = height)
             .padding(start = if (compact) 4.dp else 8.dp, end = if (landscape && !compact) 12.dp else 6.dp),
             verticalAlignment = Alignment.CenterVertically) {
             DockTrackSummary(track, enabled && model.playingPreview, openPlayer, Modifier.weight(1f), shared.motion,
-                capsule = true, compact = compact)
-            Row(horizontalArrangement = Arrangement.spacedBy(if (landscape && !compact) 10.dp else 0.dp)) {
+                capsule = true, compact = compact, connectRoute = route)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(if (landscape && !compact) 10.dp else 0.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (!compact && (route.phase != CodaConnectPhase.Local || LocalRemoteTarget.current != null)) {
+                    AudioOutputButton(iconOnly = true, model = model)
+                }
                 DockTransport(model, enabled, buttonSize = control, iconSize = 20.dp)
             }
         }
@@ -127,13 +134,30 @@ internal fun PlayerMiniSurface(
 @Composable
 internal fun DockTrackSummary(
     track: Track?, preview: Boolean, openPlayer: () -> Unit, modifier: Modifier, motion: PlayerSharedMotion,
-    capsule: Boolean = false, compact: Boolean = false,
+    capsule: Boolean = false, compact: Boolean = false, connectRoute: CodaConnectRouteState = CodaConnectRouteState(),
 ) {
     val colors = MaterialTheme.colorScheme
     val radius = if (capsule) 6.dp else 7.dp
     val shape = if (capsule) ContinuousArtworkShape(radius) else RoundedCornerShape(radius)
     val artwork = Modifier.size(if (compact) 34.dp else 40.dp)
-    val expand = if (track != null) Modifier.clickable(onClickLabel = stringResource(R.string.nav_open_player), onClick = openPlayer) else Modifier
+    val remote = LocalRemoteTarget.current
+    val expand = if (track != null || remote != null) Modifier.clickable(onClickLabel = stringResource(R.string.nav_open_player), onClick = openPlayer) else Modifier
+    val titleText = when {
+        track != null -> track.title
+        remote != null -> remote.tvName
+        connectRoute.isRemote && connectRoute.activeTv != null -> connectRoute.activeTv.tvName
+        else -> stringResource(R.string.nav_not_playing)
+    }
+    val artistBase = if (preview) stringResource(R.string.nav_preview) else track?.artist?.ifBlank { "Coda" } ?: "Coda"
+    val subtitleText = when (connectRoute.phase) {
+        CodaConnectPhase.Local -> if (track == null && remote != null) "电视遥控器" else artistBase
+        CodaConnectPhase.Switching -> connectRoute.switchingLabel
+        CodaConnectPhase.Reconnecting -> "${connectRoute.activeTv?.tvName ?: "电视"} · 重连中…"
+        CodaConnectPhase.Remote -> {
+            val tvName = connectRoute.activeTv?.tvName ?: "电视"
+            if (track != null) "$tvName · $artistBase" else "已连接 · 暂无播放"
+        }
+    }
     Row(modifier.onGloballyPositioned {
         if (track == null) motion.dockSummary = null
         else if (!motion.moving) motion.dockSummary = Rect(it.positionInRoot(), it.size.toSize())
@@ -143,14 +167,14 @@ internal fun DockTrackSummary(
         if (track != null) PlayerCoverImage(track, artwork, radius, 128, continuous = capsule, shadow = if (capsule) 4.dp else 0.dp)
         else Box(artwork.background(colors.surfaceVariant, shape),
             contentAlignment = Alignment.Center) {
-            Icon(PlayerIcons.Note, null, Modifier.size(22.dp), tint = colors.onSurfaceVariant.copy(alpha = .45f))
+            Icon(if (remote != null) TvIcons.Remote else PlayerIcons.Note, null, Modifier.size(22.dp), tint = colors.onSurfaceVariant.copy(alpha = .45f))
         }
         val ink = LocalContentColor.current
         Column(Modifier.padding(start = if (compact) 6.dp else 10.dp, end = if (capsule && !compact) 10.dp else 4.dp),
             verticalArrangement = Arrangement.spacedBy(if (capsule) 1.dp else 0.dp)) {
-            Text(track?.title ?: stringResource(R.string.nav_not_playing), Modifier.playerElement(PlayerElement.Title), color = ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 18.sp,
+            Text(titleText, Modifier.playerElement(PlayerElement.Title), color = ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 18.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(if (preview) stringResource(R.string.nav_preview) else track?.artist?.ifBlank { "Coda" } ?: "Coda",
+            Text(subtitleText,
                 Modifier.playerElement(PlayerElement.Artist), fontSize = 12.sp, lineHeight = 15.sp, color = ink.copy(alpha = if (capsule) .62f else .68f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }

@@ -85,7 +85,7 @@ private fun homePlayCount(count: Long): String = if (Locale.getDefault().languag
 @Composable
 internal fun CatalogSectionHeader(title: String, modifier: Modifier = Modifier, open: (() -> Unit)? = null) {
     Row(
-        modifier.then(if (open == null) Modifier else Modifier.clickable(null, pressIndication(PressFeedback.Header),
+        modifier.then(if (open == null) Modifier else Modifier.tvControlOutline().clickable(null, pressIndication(PressFeedback.Header),
             role = Role.Button, onClick = open)).heightIn(min = 44.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -126,7 +126,7 @@ internal fun catalogBackButton(
     origin: String, back: () -> Unit, modifier: Modifier = Modifier, showOrigin: Boolean = true,
 ) {
     CompatibleGlassSurface(modifier.padding(horizontal = 4.dp), scene = inlineGlassScene, interactive = true) {
-        Row(Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = back)
+        Row(Modifier.clip(CircleShape).tvControlOutline(CircleShape).clickable(role = Role.Button, onClick = back)
             .heightIn(min = 40.dp).widthIn(min = 40.dp, max = 132.dp).padding(horizontal = 7.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, stringResource(R.string.nav_back), Modifier.size(26.dp), tint = MaterialTheme.colorScheme.primary)
@@ -156,7 +156,7 @@ internal fun CatalogCoverCard(
     val coverTrack = remember(visibleEntry) { visibleEntry.displayTrack() }
     val visibleSubtitle = remember(subtitle) { subtitle.safeDisplayText().orEmpty() }
     val card = pressIndication(PressFeedback.Card)
-    val bounds = if (homeStyle) modifier else modifier.clip(RoundedCornerShape(8.dp))
+    val bounds = (if (homeStyle) modifier else modifier.clip(RoundedCornerShape(8.dp))).tvControlOutline()
     Column(
         if (showVersions == null || homeStyle) bounds.clickable(null, card, role = Role.Button) { open(entry) }
         else bounds.combinedClickable(null, card, onClick = { open(entry) }, role = Role.Button,

@@ -16,10 +16,12 @@ internal class PluginCookies(
     private val allowed: (String) -> Boolean,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
+    private var cached: MutableList<Cookie>? = null
+
     @Synchronized
     fun call(method: String, args: JSONArray): Any? {
         val all = snapshot()
-        when (method) {
+        val mutated = when (method) {
             "cookies.list" -> {
                 val domain = (args.opt(0) as? String)?.let(::domain)
                 val visible = all.filter {
@@ -45,7 +47,7 @@ internal class PluginCookies(
             }
             else -> throw PluginFailure("unsupported", "不支持的 Cookie 操作")
         }
-        save(all)
+        if (mutated) save(all)
         return null
     }
 
@@ -63,19 +65,44 @@ internal class PluginCookies(
     fun receive(url: HttpUrl, headers: List<String>) {
         if (headers.isEmpty()) return
         val all = snapshot()
+        var mutated = false
         for (line in headers) {
             val cookie = Cookie.parse(url, line) ?: continue
-            if (allowed(cookie.domain)) put(all, cookie)
+            if (allowed(cookie.domain) && put(all, cookie)) mutated = true
         }
-        save(all)
+        if (mutated) save(all)
     }
 
-    private fun put(all: MutableList<Cookie>, cookie: Cookie) {
-        all.removeAll { it.name == cookie.name && it.domain == cookie.domain && it.path == cookie.path }
-        if (cookie.expiresAt > now() && cookie.toString().length <= 8192) all.add(cookie)
+    private fun put(all: MutableList<Cookie>, cookie: Cookie): Boolean {
+        val existingIndex = all.indexOfFirst { it.name == cookie.name && it.domain == cookie.domain && it.path == cookie.path }
+        val existing = if (existingIndex >= 0) all[existingIndex] else null
+        val alive = cookie.expiresAt > now() && cookie.toString().length <= 8192
+        if (!alive) {
+            return if (existingIndex >= 0) {
+                all.removeAt(existingIndex)
+                true
+            } else false
+        }
+        if (existing != null &&
+            existing.value == cookie.value &&
+            existing.expiresAt == cookie.expiresAt &&
+            existing.hostOnly == cookie.hostOnly &&
+            existing.secure == cookie.secure &&
+            existing.httpOnly == cookie.httpOnly
+        ) {
+            return false
+        }
+        if (existingIndex >= 0) all.removeAt(existingIndex)
+        all.add(cookie)
+        return true
     }
 
     private fun snapshot(): MutableList<Cookie> {
+        val currentNow = now()
+        cached?.let { list ->
+            list.removeAll { !allowed(it.domain) || it.expiresAt <= currentNow }
+            return list
+        }
         val data = read()
         val result = mutableListOf<Cookie>()
         for (i in 0 until data.length()) {
@@ -97,22 +124,33 @@ internal class PluginCookies(
             } catch (_: IllegalArgumentException) {
                 continue
             }
-            if (cookie.expiresAt > now()) result.add(cookie)
+            if (cookie.expiresAt > currentNow) result.add(cookie)
         }
+        cached = result
         return result
     }
 
-    private fun save(all: List<Cookie>) {
+    private fun save(all: MutableList<Cookie>) {
         // Stay within the encrypted cookie section quota, evicting oldest entries first.
         var remaining = 500 * 1024
         val entries = mutableListOf<JSONObject>()
+        val kept = mutableListOf<Cookie>()
         for (cookie in all.asReversed().take(256)) {
             val item = json(cookie, true)
             remaining -= item.toString().toByteArray().size + 1
             if (remaining < 0) break
             entries.add(item)
+            kept.add(cookie)
         }
-        write(JSONArray(entries.asReversed()))
+        try {
+            write(JSONArray(entries.asReversed()))
+            all.clear()
+            all.addAll(kept.asReversed())
+            cached = all
+        } catch (error: Throwable) {
+            cached = null
+            throw error
+        }
     }
 
     private fun json(cookie: Cookie, internal: Boolean) = JSONObject()

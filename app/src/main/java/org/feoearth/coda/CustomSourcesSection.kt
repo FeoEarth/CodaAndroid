@@ -133,7 +133,7 @@ internal fun CustomSourcesSection(sources: LxSource, intake: PluginIntake) {
             } else MaterialTheme.colorScheme.onSurfaceVariant
             Box {
                 if (index > 0) SettingsDivider(withIcon = true)
-                Row(Modifier.fillMaxWidth().combinedClickable(enabled = !working && !reorder,
+                Row(Modifier.fillMaxWidth().tvControlOutline().combinedClickable(enabled = !working && !reorder,
                     onClick = { runCommand { sources.setEnabled(source.id, !source.enabled) } }, onLongClick = { menu.open() })
                     .padding(horizontal = 14.dp, vertical = 10.dp).heightIn(min = 38.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {

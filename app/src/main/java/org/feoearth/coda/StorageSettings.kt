@@ -73,10 +73,11 @@ internal fun StorageSettingsSection(openDownloads: () -> Unit) {
     LaunchedEffect(context) { usage = withContext(storageIo) { CacheCoordinator.measureUsage(context) } }
     fun size(bytes: Long?): String = bytes?.let { Formatter.formatShortFileSize(context, it) } ?: "—"
 
+    val tv = LocalTvEnvironment.current.active
     SettingsSection("存储空间") {
         val snapshot = usage
         val colors = MaterialTheme.colorScheme
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxWidth().tvReadableBlock().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (snapshot == null) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
@@ -150,8 +151,10 @@ internal fun StorageSettingsSection(openDownloads: () -> Unit) {
                 }
             }
         }
-        SettingsDivider()
-        SettingsToggle("允许移动网络下载", downloadSettings.allowMetered, downloadManager::updateAllowMetered)
+        if (!tv) {
+            SettingsDivider()
+            SettingsToggle("允许移动网络下载", downloadSettings.allowMetered, downloadManager::updateAllowMetered)
+        }
         SettingsDivider()
         Box {
             SettingsLine("同时下载数", "${downloadSettings.maxConcurrency} 首", kind = SettingsRowKind.Menu, action = { showConcurrency.open() })
@@ -164,7 +167,7 @@ internal fun StorageSettingsSection(openDownloads: () -> Unit) {
                 }
             }
         }
-        if (android.os.Build.VERSION.SDK_INT >= 36) {
+        if (!tv && android.os.Build.VERSION.SDK_INT >= 36) {
             var liveUpdatesEnabled by remember(context) { mutableStateOf(false) }
             LifecycleResumeEffect(context) {
                 liveUpdatesEnabled = DownloadNotificationManager.canPostLiveUpdates(context)
@@ -402,6 +405,7 @@ private fun DownloadDestinationSection(manager: DownloadManager) {
     }
     val footer = if (location.privateOnly) "离线歌曲保存在应用内。选择外部位置可额外保存允许导出的普通音频。"
         else "保留应用内播放副本，另存允许导出的普通音频。切换目录或删除下载不会删除外部文件。已有副本保留原名。"
+    val caps = rememberTvSettingsCapabilities()
     SettingsSection("下载位置", footer = footer) {
         Box {
             SettingsLine("保存到", label, icon = PlayerIcons.Folder, enabled = !copying,
@@ -411,14 +415,18 @@ private fun DownloadDestinationSection(manager: DownloadManager) {
                     menu.dismiss()
                     select(DownloadLocation(""))
                 }
-                CodaMenuItem("系统音乐目录", selected = location.systemMusic,
-                    subtitle = if (directMusic) "Music/Coda" else "请选择 Music 文件夹并授权") {
-                    menu.dismiss()
-                    if (directMusic) select(DownloadLocation("music")) else pick(music = true)
+                if (directMusic || !caps.tvActive || caps.canOpenDocumentTree) {
+                    CodaMenuItem("系统音乐目录", selected = location.systemMusic,
+                        subtitle = if (directMusic) "Music/Coda" else "请选择 Music 文件夹并授权") {
+                        menu.dismiss()
+                        if (directMusic) select(DownloadLocation("music")) else pick(music = true)
+                    }
                 }
-                CodaMenuItem("选择文件夹…", selected = location.tree != null, subtitle = "支持 SD 卡") {
-                    menu.dismiss()
-                    pick(music = false)
+                if (!caps.tvActive || caps.canOpenDocumentTree) {
+                    CodaMenuItem("选择文件夹…", selected = location.tree != null, subtitle = "支持 SD 卡") {
+                        menu.dismiss()
+                        pick(music = false)
+                    }
                 }
             }
         }

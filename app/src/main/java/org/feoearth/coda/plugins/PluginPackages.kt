@@ -4,8 +4,6 @@ package org.feoearth.coda
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.InputStream
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.security.DigestInputStream
 import java.security.MessageDigest
 import java.util.UUID
@@ -252,7 +250,7 @@ internal class PluginPackages(
         val files = org.json.JSONObject()
         val encoder = java.util.Base64.getEncoder()
         root.walkTopDown().onFail { _, error -> throw error }.forEach { entry ->
-            require(!Files.isSymbolicLink(entry.toPath()))
+            require(!StorageFiles.symbolicLink(entry))
             if (entry.isFile) files.put(entry.relativeTo(root).invariantSeparatorsPath, encoder.encodeToString(entry.readBytes()))
         }
         return files
@@ -301,11 +299,11 @@ internal class PluginPackages(
             verify(staged.manifest.id, staged.digest, pinnedKey)
             // Signing a previously unsigned package does not change its content digest.
             if (staged.signedBy != null && pinnedKey == null) {
-                Files.move(File(staged.directory, "coda.sig.json").toPath(), File(target, "coda.sig.json").toPath(), ATOMIC_MOVE)
+                StorageFiles.move(File(staged.directory, "coda.sig.json"), File(target, "coda.sig.json"))
             }
             discard(staged)
         } else {
-            Files.move(staged.directory.toPath(), target.toPath(), ATOMIC_MOVE)
+            StorageFiles.move(staged.directory, target)
         }
         return target
     }
@@ -322,7 +320,7 @@ internal class PluginPackages(
 
 // Never follow a link while cleaning up a failed revalidation or abandoned staging directory.
 private fun File.removePackageTree() {
-    if (!Files.isSymbolicLink(toPath())) listFiles()?.forEach { it.removePackageTree() }
+    if (!StorageFiles.symbolicLink(this)) listFiles()?.forEach { it.removePackageTree() }
     delete()
 }
 

@@ -42,6 +42,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.nativeKeyCode
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
@@ -96,7 +101,10 @@ fun CodaScreen(
     // A saved expansion must not follow a cleared queue into an unrelated future song.
     val hasTrack by remember(model) { derivedStateOf { model.current != null } }
     var playerRequested by rememberSaveable { mutableStateOf(false) }
-    val expanded = hasTrack && playerRequested
+    val remoteClient = remember { CodaApplication.currentOrNull()?.tvRemote }
+    val remoteTarget = rememberRemoteTarget(remoteClient)
+    val playerAvailable = hasTrack || remoteTarget != null
+    val expanded = playerAvailable && playerRequested
     var settingsRoot by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     val showSettings = settingsRoot != null
     val entryPage = settingsRoot ?: SettingsPage.Overview
@@ -135,7 +143,7 @@ fun CodaScreen(
     ShakeToRotate(mainPresentationsEnabled)
     val playerScope = rememberCoroutineScope()
     val playerMotion = remember(playerScope) { PlayerSharedMotion(playerScope, expanded && mainPresentationsEnabled) }
-    if (!hasTrack && (playerRequested || playerMotion.showPlayer)) SideEffect {
+    if (!playerAvailable && (playerRequested || playerMotion.showPlayer)) SideEffect {
         playerRequested = false
         playerMotion.request(false, reduceMotion = true)
     }
@@ -155,11 +163,11 @@ fun CodaScreen(
             requestSearchFocus = false
             when (mediaDestination) {
                 PLAYER_LINK -> {
-                    val ready = withTimeoutOrNull(5_000) {
+                    val ready = if (remoteTarget != null) true else withTimeoutOrNull(5_000) {
                         if (model.mediaController() == null) return@withTimeoutOrNull false
                         snapshotFlow { model.current != null }.first { it }
                     }
-                    if (ready == true && model.current != null) playerRequested = true
+                    if (ready == true && (model.current != null || remoteTarget != null)) playerRequested = true
                     else toastScope.launch { snackbar.showSnackbar("当前没有可播放的歌曲") }
                 }
                 FAVORITES_LINK -> {
@@ -328,7 +336,24 @@ fun CodaScreen(
         playerRequested = false
         navigation = navigation.replace(navigation.current.openRelated(entry))
     })
+    val playerRemote = remember(remoteClient) {
+        remoteClient?.let { client ->
+            PlayerRemote(client, presentPlayer = {
+                settingsRoot = null
+                playerRequested = true
+            }, presentSettings = {
+                playerRequested = false
+                currentOpenSettings(SettingsPage.TvConnect)
+            })
+        }
+    }
+    // A newly paired TV may reach the composition one frame after open() with no local song.
+    LaunchedEffect(playerRemote?.requested, remoteTarget?.deviceId) {
+        if (playerRemote?.requested == true && remoteTarget != null) playerRequested = true
+    }
     CompositionLocalProvider(
+        LocalPlayerRemote provides playerRemote,
+        LocalRemoteTarget provides remoteTarget,
         LocalPluginAction provides remember {
             { id: String?, target: SettingsPage ->
                 playerRequested = false
@@ -445,20 +470,31 @@ fun CodaScreen(
             val configuration = LocalConfiguration.current
             val tabletDevice = wide || layout == BrowseLayout.CompactTablet
             val playerLayout = NowPlayingLayout.forWindow(playerWidth, playerHeight, tabletDevice)
-            val pc = remember(activity) { activity?.packageManager?.hasSystemFeature(PackageManager.FEATURE_PC) == true }
+            val pc = remember(activity) {
+                android.os.Build.VERSION.SDK_INT >= 27 && activity?.packageManager?.hasSystemFeature(PackageManager.FEATURE_PC) == true
+            }
             val desktopWindow = pc || (configuration.uiMode and Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_DESK ||
-                (activity?.isInMultiWindowMode == true && playerWidth >= 960.dp && playerWidth > playerHeight)
+                (activity?.inMultiWindowCompat == true && playerWidth >= 960.dp && playerWidth > playerHeight)
             val style = PlayerMotionStyle.forWindow(playerLayout, playerWidth, playerHeight, desktopWindow)
             SideEffect { playerMotion.style = style }
             val inlineSettings = wide && showSettings && mainPresentationsEnabled
             val settingsMotion = if (inlineSettings) rememberPanelMotion(closeSettings) else null
-            val openPlayer = { if (model.current != null) playerRequested = true }
+            val openPlayer: () -> Unit = {
+                if (playerAvailable) {
+                    playerRequested = true
+                    val session = remoteClient?.session?.value
+                    if (model.current == null && session?.connected == true && session.playback.hasTrack &&
+                        model.connectRoute.value.phase == CodaConnectPhase.Local) {
+                        session.activeTv?.let { model.switchPlaybackToTv(it, followExisting = true) }
+                    }
+                }
+            }
             val playerExpanded = expanded && mainPresentationsEnabled
             val browseGlass = LocalGlassScene.current
             val playerGlass = rememberGlassScene(enabled = playerExpanded || playerMotion.moving)
             val chromeAvailable = mainPresentationsEnabled && (!showSettings || wide)
             val showOnboarding = !mainPresentationsEnabled
-            if (hasTrack) LaunchedEffect(playerExpanded, reducedPlayerMotion) {
+            if (playerAvailable) LaunchedEffect(playerExpanded, reducedPlayerMotion) {
                 playerMotion.request(playerExpanded, reducedPlayerMotion)
             }
             val panels = if (wide && hasTrack) remember { TabletPanels() } else null
@@ -706,18 +742,14 @@ fun CodaScreen(
                 // Popups over the player sample its own background, leaving the
                 // browse recording ready for the dock throughout the transition.
                 CompositionLocalProvider(LocalGlassScene provides playerGlass, LocalWideBrowse provides wide) {
-                    if (hasTrack) PlayerPresentation(model, playerExpanded, shared, reducedPlayerMotion, reopen = openPlayer,
+                    if (playerAvailable) PlayerPresentation(model, playerExpanded, shared, reducedPlayerMotion, reopen = openPlayer,
                         openCollection = { entry ->
                             playerRequested = false
                             openCollection(entry)
                         }) { playerRequested = false }
                 }
                 if (shared.movesCoverFromDock) {
-                    model.current?.let { track ->
-                        PlayerCoverOverlay(track, shared.cover,
-                            open = { playerMotion.frame.open },
-                            dockOrigin = { playerMotion.dock?.takeIf { it.fits(window) }?.bounds?.topLeft })
-                    }
+                    SharedPlayerCoverOverlay(model, shared, playerMotion, window)
                 }
                 if (mainPresentationsEnabled) {
                     CompositionLocalProvider(LocalGlassScene provides if (playerExpanded) playerGlass else browseGlass) {
@@ -728,9 +760,13 @@ fun CodaScreen(
                                 .windowInsetsPadding(dockInsets.only(WindowInsetsSides.Horizontal)).padding(top = 8.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 GlassToastHost(snackbar)
-                                PlaybackHandoffBanner(model.sync, available = !hasTrack && !playerExpanded &&
-                                    !showSettings && !manageAccounts && accountProvider == null && !coverFlowVisible &&
-                                    !menuVisible() && snackbar.currentSnackbarData == null && route.depth == 0)
+                                PlaybackHandoffOverlay(
+                                    model = model,
+                                    eligible = !hasTrack && !playerExpanded && !showSettings && !manageAccounts &&
+                                        accountProvider == null && !coverFlowVisible && route.depth == 0,
+                                    menuVisible = menuVisible,
+                                    snackbar = snackbar,
+                                )
                             }
                         }
                     }
@@ -762,6 +798,34 @@ fun CodaScreen(
             }
         }
     }
+}
+
+@Composable
+private fun BoxScope.SharedPlayerCoverOverlay(
+    model: CodaModel,
+    shared: PlayerSharedLayout,
+    playerMotion: PlayerSharedMotion,
+    window: IntSize,
+) {
+    val track = model.current ?: return
+    PlayerCoverOverlay(
+        track, shared.cover,
+        open = { playerMotion.frame.open },
+        dockOrigin = { playerMotion.dock?.takeIf { it.fits(window) }?.bounds?.topLeft },
+    )
+}
+
+@Composable
+internal fun PlaybackHandoffOverlay(
+    model: CodaModel,
+    eligible: Boolean,
+    menuVisible: () -> Boolean,
+    snackbar: SnackbarHostState,
+) {
+    PlaybackHandoffBanner(
+        model.sync,
+        available = eligible && !menuVisible() && snackbar.currentSnackbarData == null,
+    )
 }
 
 @Composable
@@ -841,7 +905,7 @@ internal fun RetainedPhoneTabs(
 }
 
 @Composable
-private fun AccountDialog(
+internal fun AccountDialog(
     model: CodaModel, provider: MusicProvider, openCollection: (CatalogEntry) -> Unit,
     onSignOut: () -> Unit, onSettings: (SettingsPage) -> Unit, dismiss: () -> Unit,
 ) {
@@ -955,13 +1019,25 @@ internal fun TrackRow(
     removeLabel: String = "从本地列表移除", libraryStyle: Boolean = false, rank: ChartRank? = null,
     localOptions: (() -> Unit)? = null,
     homeStyle: Boolean = false, searchVersions: List<Track>? = null, playbackIntent: PlaybackIntent = PlaybackIntent.Normal,
-    showProvider: Boolean = false,
+    showProvider: Boolean = false, externalMenu: (@Composable (CodaMenuState) -> Unit)? = null,
 ) {
-    val selected by remember(model, track.id) { derivedStateOf { model.current?.id == track.id } }
+    val playingTrack by remember(model, track.id) { derivedStateOf { model.current?.id == track.id } }
+    val selected = externalMenu == null && playingTrack
     val tabVisible = LocalPhoneTabVisible.current
+    val tvActive = LocalTvEnvironment.current.active
     val actions = rememberCodaMenuState(track.id)
     val colors = MaterialTheme.colorScheme
-    val tap = Modifier.combinedClickable(null, pressIndication(PressFeedback.Row, colors.onSurface),
+    val tvMenuKey = if (tvActive) {
+        Modifier.focusProperties { canFocus = true }.onPreviewKeyEvent { event ->
+            if (event.type == androidx.compose.ui.input.key.KeyEventType.KeyDown &&
+                event.key.nativeKeyCode == android.view.KeyEvent.KEYCODE_MENU
+            ) {
+                actions.open()
+                true
+            } else false
+        }
+    } else Modifier
+    val tap = Modifier.then(tvMenuKey).combinedClickable(null, pressIndication(PressFeedback.Row, colors.onSurface),
         onClick = play, onLongClickLabel = stringResource(R.string.nav_track_actions), onLongClick = { actions.open() })
     val rowStyle = when {
         homeStyle -> tap.height(homeTrackHeight()).padding(horizontal = 12.dp)
@@ -970,20 +1046,21 @@ internal fun TrackRow(
             .then(tap).padding(vertical = 7.dp)
     }
     val menu: @Composable () -> Unit = {
-        TrackActionsMenu(actions, tabVisible, model, track, play, playbackIntent, searchVersions, localOptions, remove, removeLabel)
+        if (externalMenu != null) externalMenu(actions)
+        else TrackActionsMenu(actions, tabVisible, model, track, play, playbackIntent, searchVersions, localOptions, remove, removeLabel)
     }
     Row(Modifier.fillMaxWidth().then(rowStyle), verticalAlignment = Alignment.CenterVertically) {
         if (rank != null && !homeStyle) TrackChartRank(rank)
         val artworkSize = if (homeStyle) homeTrackArtworkSize() else if (libraryStyle) 48.dp else 44.dp
         Box(Modifier.size(artworkSize)) {
             Artwork(track, Modifier.matchParentSize(), pixels = 128, continuous = homeStyle)
-            TrackDownloadBadge(model, track, Modifier.align(Alignment.BottomEnd))
+            if (externalMenu == null) TrackDownloadBadge(model, track, Modifier.align(Alignment.BottomEnd))
         }
         SongText(track, Modifier.weight(1f).padding(start = 12.dp), libraryStyle, selected, homeStyle)
         if (showProvider) track.playbackProvider?.let {
             Icon(PlatformMarks[it], it.label, Modifier.padding(start = 6.dp).size(16.dp), tint = colors.onSurfaceVariant)
         }
-        if (!homeStyle) TrackFavoriteIndicator(model, track)
+        if (!homeStyle && externalMenu == null) TrackFavoriteIndicator(model, track)
         if (homeStyle) {
             Box(Modifier.padding(start = 12.dp).width(if (rank == null) 36.dp else HomeChartRankWidth),
                 contentAlignment = Alignment.Center) {
@@ -998,7 +1075,7 @@ internal fun TrackRow(
         } else if (libraryStyle && selected) PlayingIndicator(model.playing, Modifier.padding(start = 8.dp))
         else if (track.duration > 0) Text(timeText(track.duration), fontSize = if (libraryStyle) 13.sp else 12.sp,
             color = colors.onSurfaceVariant.copy(alpha = if (libraryStyle) .74f else 1f), modifier = Modifier.padding(start = 8.dp))
-        if (libraryStyle) menu() else Box {
+        if (libraryStyle && !tvActive) menu() else Box {
             IconButton(onClick = { actions.open() }, modifier = Modifier.size(36.dp)) {
                 Icon(PlayerIcons.More, stringResource(R.string.nav_track_actions), Modifier.size(20.dp))
             }
@@ -1069,7 +1146,9 @@ internal fun Artwork(
         val data = imageRequest ?: track.artwork?.let { rememberArtworkData(it, pixels, offlineOnly) }
         if (data != null) {
             val context = LocalContext.current
-            val model = if (fixedSize) remember(context, data, pixels) {
+            val tvActive = LocalTvEnvironment.current.active
+            val model = if (imageRequest != null) imageRequest
+            else if (fixedSize || tvActive) remember(context, data, pixels) {
                 ImageRequest.Builder(context).data(data).size(pixels).build()
             } else data
             AsyncImage(

@@ -32,7 +32,9 @@ internal class SystemMediaPublisher(
     init {
         player.addListener(this)
         library.preferences.registerOnSharedPreferenceChangeListener(this)
+        library.listPreferences.registerOnSharedPreferenceChangeListener(this)
         scope.launch { PlaybackOutput.devices.collect { MusicWidgets.changed(app) } }
+        scope.launch { CodaConnectRouter.state.collect { if (attached) MusicWidgets.changed(app) } }
     }
 
     fun restored() {
@@ -57,7 +59,7 @@ internal class SystemMediaPublisher(
         }
         if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_TIMELINE_CHANGED,
                 Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED,
-                Player.EVENT_REPEAT_MODE_CHANGED, Player.EVENT_MEDIA_METADATA_CHANGED, Player.EVENT_PLAY_WHEN_READY_CHANGED,
+                Player.EVENT_REPEAT_MODE_CHANGED, Player.EVENT_PLAY_WHEN_READY_CHANGED,
                 Player.EVENT_PLAYBACK_STATE_CHANGED, Player.EVENT_PLAYBACK_SUPPRESSION_REASON_CHANGED,
                 Player.EVENT_POSITION_DISCONTINUITY, Player.EVENT_IS_PLAYING_CHANGED,
                 Player.EVENT_PLAYBACK_PARAMETERS_CHANGED, Player.EVENT_PLAYER_ERROR)) refresh()
@@ -86,7 +88,8 @@ internal class SystemMediaPublisher(
                 val selected = withContext(Dispatchers.IO) { library.tracks(Library.FAVORITES).any { it.id == track.id } }
                 if (player.currentMediaItem?.queueSlotId() == id) {
                     favorite = selected
-                    queue.publishRating(id, selected)
+                    val remote = player as? CodaConnectRemotePlayer
+                    if (remote != null) remote.publishRating(id, selected) else queue.publishRating(id, selected)
                     publish()
                 }
             }
@@ -110,9 +113,15 @@ internal class SystemMediaPublisher(
 
     private fun snapshot(): WidgetPlayback {
         val track = player.currentMediaItem?.track()?.takeUnless { it.privateCloud && player.playbackState == Player.STATE_IDLE }
+        val route = CodaConnectRouter.state.value
+        val outputName = if (route.isRemote && route.activeTv != null) {
+            if (route.isReconnecting) "${route.activeTv.tvName}（重连中）" else route.activeTv.tvName
+        } else {
+            PlaybackOutput.devices.value.joinToString("、") { it.name }
+        }
         return WidgetPlayback(track, player.showPauseButton(), player.contentPosition,
             player.duration.takeIf { it > 0 } ?: track?.duration ?: 0L, buttons(),
-            PlaybackOutput.devices.value.joinToString("、") { it.name },
+            outputName,
             realtime = player.isPlaying && player.playbackParameters.speed == 1f)
     }
 
@@ -120,6 +129,7 @@ internal class SystemMediaPublisher(
         player.removeListener(this)
         read?.cancel()
         library.preferences.unregisterOnSharedPreferenceChangeListener(this)
+        library.listPreferences.unregisterOnSharedPreferenceChangeListener(this)
         if (attached) MusicWidgets.detach(app)
     }
 }

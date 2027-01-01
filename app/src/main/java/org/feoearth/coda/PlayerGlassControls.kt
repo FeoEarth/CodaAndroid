@@ -26,6 +26,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.*
@@ -190,14 +191,21 @@ internal fun PlayerSlider(
     state: PlayerSliderState, value: () -> Float, label: String, thickness: Dp, modifier: Modifier = Modifier,
     enabled: Boolean = true, tint: Color = Color.White, height: Dp = 30.dp, steps: Int = 0,
     begin: () -> Unit = {}, preview: (Float) -> Unit = {}, cancel: () -> Unit = {},
-    parentGesture: Boolean = false, commit: (Float) -> Unit,
+    parentGesture: Boolean = false, tvTimeline: Boolean = false, commit: (Float) -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovering by interaction.collectIsHoveredAsState()
     var focused by remember { mutableStateOf(false) }
+    var keyScrubbing by remember { mutableStateOf(false) }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val reduced = LocalReducedMotion.current
-    DisposableEffect(state, enabled) { onDispose { state.clear() } }
+    DisposableEffect(state, enabled) {
+        onDispose {
+            keyScrubbing = false
+            state.clear()
+        }
+    }
+    val tv = LocalTvEnvironment.current.active
     val showing = enabled && (state.touching || hovering)
     val visibility = updateTransition(showing, label = "Player thumb visibility")
     val reveal by visibility.animateFloat(transitionSpec = {
@@ -223,6 +231,13 @@ internal fun PlayerSlider(
         finish(next)
         return true
     }
+    fun commitKeyScrub() {
+        if (!keyScrubbing) return
+        val target = state.position(currentValue())
+        keyScrubbing = false
+        finish(target)
+        state.release()
+    }
     val gesture = if (enabled && !parentGesture) Modifier.playerSliderGesture(state, rtl, { start() }, { move(it) }, { finish(it) }, { abort() })
         else Modifier
     val rail = rememberGlassScene(enabled = present)
@@ -235,7 +250,41 @@ internal fun PlayerSlider(
                 if (!enabled) disabled() else setProgress { adjust(it) }
             }
             .onKeyEvent { event ->
-                if (!enabled || event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                if (!enabled) return@onKeyEvent false
+                val isHorizontal = event.key == Key.DirectionRight || event.key == Key.DirectionLeft
+                if (tvTimeline && steps == 0 && isHorizontal) {
+                    when (event.type) {
+                        KeyEventType.KeyDown -> {
+                            val repeat = event.nativeKeyEvent.repeatCount
+                            val step = when {
+                                repeat >= 5 -> .05f
+                                repeat >= 1 -> .03f
+                                else -> .02f
+                            }
+                            val sign = if ((event.key == Key.DirectionRight) != rtl) 1f else -1f
+                            if (!keyScrubbing) {
+                                keyScrubbing = true
+                                start()
+                            }
+                            val base = if (state.previewing) state.position(currentValue()) else currentValue()
+                            val next = (base + sign * step).coerceIn(0f, 1f)
+                            state.move(next)
+                            move(next)
+                            return@onKeyEvent true
+                        }
+                        KeyEventType.KeyUp -> {
+                            if (keyScrubbing) {
+                                commitKeyScrub()
+                                return@onKeyEvent true
+                            }
+                            return@onKeyEvent false
+                        }
+                        else -> return@onKeyEvent false
+                    }
+                }
+                if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                // TV remotes need the vertical axis to leave the seek and volume rows.
+                if (tv && (event.key == Key.DirectionUp || event.key == Key.DirectionDown)) return@onKeyEvent false
                 val current = currentValue()
                 val increment = if (steps > 0) 1f / (steps + 1) else .01f
                 val next = when (event.key) {
@@ -249,18 +298,34 @@ internal fun PlayerSlider(
                 }
                 adjust(next)
                 true
-            }.onFocusChanged { focused = it.isFocused }.focusable(enabled).then(gesture),
+            }.onFocusChanged {
+                focused = it.isFocused
+                if (!it.isFocused && keyScrubbing) commitKeyScrub()
+            }.focusable(enabled).then(gesture),
         content = {
             Spacer(Modifier.glassSource(scene = rail).drawBehind {
                 val axis = SliderAxis(size.width.roundToInt(), 0, 0, 0, rtl)
-                val h = thickness.toPx()
+                val h = thickness.toPx() * (if (tvTimeline && !focused) .72f else 1f)
                 val top = (size.height - h) / 2f
                 val radius = CornerRadius(h / 2)
                 drawRoundRect(tint.copy(alpha = .25f), Offset(0f, top), Size(size.width, h), radius)
                 val start = axis.x(0f)
                 val end = axis.x(state.position(currentValue()))
-                drawRoundRect(tint, Offset(minOf(start, end), top), Size(abs(end - start), h), radius)
-                if (focused) drawCircle(tint, h, Offset(end, size.height / 2))
+                if (tvTimeline) {
+                    val width = abs(end - start)
+                    // Keep the trailing edge aligned with the moving time instead of a round slider thumb.
+                    clipRect(left = minOf(start, end), right = maxOf(start, end)) {
+                        drawRoundRect(tint.copy(alpha = if (focused) .92f else .68f),
+                            Offset(0f, top), Size(size.width, h), radius)
+                    }
+                    if (focused && width < size.width) {
+                        drawRoundRect(tint, Offset(end - 1.dp.toPx(), top - 1.dp.toPx()),
+                            Size(2.dp.toPx(), h + 2.dp.toPx()), CornerRadius(1.dp.toPx()))
+                    }
+                } else {
+                    drawRoundRect(tint, Offset(minOf(start, end), top), Size(abs(end - start), h), radius)
+                    if (focused) drawCircle(tint, h, Offset(end, size.height / 2))
+                }
             })
             if (present) CompatibleGlassSurface(
                 Modifier.graphicsLayer {

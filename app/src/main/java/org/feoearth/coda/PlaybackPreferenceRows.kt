@@ -26,6 +26,10 @@ internal fun PlaybackSourcePreferenceRows(
 
 @Composable
 internal fun SourceModeControl(mode: PlaybackSourceMode, changeMode: (PlaybackSourceMode) -> Unit) {
+    if (LocalTvEnvironment.current.active) {
+        SettingsChoice("播放来源", mode, PlaybackSourceMode.entries, PlaybackSourceMode::label, choose = changeMode)
+        return
+    }
     CodaSegmentedControl(sourceModeLabels, mode.ordinal, "播放来源",
         modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp)) { changeMode(PlaybackSourceMode.entries[it]) }
 }
@@ -85,7 +89,22 @@ internal fun PlaybackQualitySection(
     setSpatial: (Boolean) -> Unit,
     commit: (PlaybackNetwork, PlaybackQualityTarget, PlaybackQualityTarget) -> Unit,
 ) {
+    val tv = LocalTvEnvironment.current.active
     val active = settings.activeNetwork.preferenceTarget
+    if (tv) {
+        SettingsSection("期望音质", footer = "调整当前网络的音质会尝试切换正在播放的在线歌曲。") {
+            val menu = rememberCodaMenuState()
+            Box {
+                SettingsLine("Wi-Fi / 有线", settings.wifi.label, kind = SettingsRowKind.Menu) { menu.open() }
+                AudioQualityMenu(menu, "期望音质", settings.wifi) {
+                    commit(PlaybackNetwork.Wifi, settings.wifi, it)
+                }
+            }
+            SettingsDivider()
+            SettingsToggle("优先全景声", settings.preferSpatialAudio, setSpatial)
+        }
+        return
+    }
     val note = when (settings.activeNetwork) {
         PlaybackNetwork.Offline, PlaybackNetwork.Unknown -> "离线或网络未知时使用移动网络偏好。"
         PlaybackNetwork.Other -> "其他非计量网络使用 Wi-Fi 偏好。"

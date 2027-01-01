@@ -107,7 +107,7 @@ internal object KaraokeTiming {
     private class Cluster(val start: Int, val end: Int, val code: Int) {
         val space = Character.isWhitespace(code) || Character.isSpaceChar(code) ||
             Character.getType(code) == Character.FORMAT.toInt()
-        val latin = Character.isLetter(code) && Character.UnicodeScript.of(code) == Character.UnicodeScript.LATIN
+        val latin = Character.isLetter(code) && scriptName(code) == "LATIN"
         val punctuation = when (Character.getType(code).toByte()) {
             Character.DASH_PUNCTUATION, Character.START_PUNCTUATION, Character.END_PUNCTUATION,
             Character.CONNECTOR_PUNCTUATION, Character.OTHER_PUNCTUATION,

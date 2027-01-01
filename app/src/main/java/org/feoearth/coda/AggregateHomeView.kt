@@ -439,7 +439,7 @@ internal fun AggregateSectionHeader(
 }
 
 @Composable
-private fun AggregateFeaturedCard(
+internal fun AggregateFeaturedCard(
     slot: AggregateFeaturedSlot,
     artwork: FeaturedArtworkLoader,
     model: CodaModel,

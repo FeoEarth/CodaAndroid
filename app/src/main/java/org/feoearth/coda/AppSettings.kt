@@ -28,6 +28,19 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.nativeKeyCode
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import android.view.KeyEvent as AndroidKeyEvent
+
 @Composable
 internal fun AppSettings(
     model: CodaModel, wide: Boolean, navigation: MutableState<SettingsPage>, root: SettingsPage, pageStates: SaveableStateHolder,
@@ -35,15 +48,29 @@ internal fun AppSettings(
     backEnabled: Boolean = true, plugins: PluginWorkspace = rememberPluginWorkspace(model, navigation),
 ) {
     val overlay = plugins.overlay
+    val tv = LocalTvEnvironment.current.active
+    val tvFocus = if (tv && wide) remember { TvSettingsFocusCoordinator() } else null
+    var pendingDetailFocus by remember { mutableIntStateOf(0) }
+    LaunchedEffect(pendingDetailFocus, tvFocus) {
+        if (tvFocus != null && pendingDetailFocus > 0) {
+            withFrameNanos { }
+            tvFocus.focusDetail()
+        }
+    }
     val action = remember(plugins) {
         { id: String?, target: SettingsPage -> if (id == null) navigation.value = target else plugins.open(id, target) }
     }
-    CompositionLocalProvider(LocalPluginAction provides action) {
+    CompositionLocalProvider(
+        LocalPluginAction provides action,
+        LocalTvSettingsFocus provides tvFocus,
+    ) {
         SettingsNavigator(navigation, root, wide, pageStates, backEnabled, dismiss,
             overlay = overlay, dismissOverlay = plugins::dismissReview, stateKey = plugins::key, backPage = plugins::back,
             effects = { PluginOperationStatus(plugins.intake) }) { page, modifier, inset ->
             SettingsDestination(model, page, modifier, inset, bottom, openDownloads, plugins) { target ->
                 if (page == navigation.value || (page == SettingsPage.Overview && overlay == null)) {
+                    val fromSidebar = tvFocus != null && page == SettingsPage.Overview && target != SettingsPage.Overview
+                    if (fromSidebar && navigation.value == target) pendingDetailFocus++
                     navigation.value = target
                 }
             }
@@ -60,6 +87,8 @@ internal fun SettingsNavigator(
     stateKey: (SettingsPage) -> String = { it.name }, effects: @Composable () -> Unit = {},
     destinationContent: @Composable (SettingsPage, Modifier, Dp) -> Unit,
 ) {
+    val tv = LocalTvEnvironment.current.active
+    val tvFocus = LocalTvSettingsFocus.current
     val page = overlay ?: navigation.value
     val reducedMotion = LocalReducedMotion.current
     val navigateBack = {
@@ -81,17 +110,23 @@ internal fun SettingsNavigator(
 
     val content: @Composable (SettingsPage, Boolean, () -> Unit) -> Unit = { shown, split, done ->
         val direction = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1 else -1
-        Column(Modifier.widthIn(max = 840.dp).fillMaxSize()) {
+        Column(Modifier.widthIn(max = if (tv) 960.dp else 840.dp).fillMaxSize()) {
             SettingsToolbar(shown, root, wide, if (atRoot) done else close, if (overlay == null) done else null)
             val body = Modifier.weight(1f).fillMaxWidth().clipToBounds()
             val renderPage: @Composable (SettingsPage) -> Unit = { destination ->
                 pageStates.SaveableStateProvider(stateKey(destination)) {
                     val visible = destination == shown
                     val title = destination.displayTitle()
-                    val semantics = if (visible) Modifier.semantics { paneTitle = title }
-                        else Modifier.inactivePage()
+                    // AnimatedContent retains both pages. Only the incoming page may own
+                    // the requester, even when the old page still has a focused child.
+                    val semantics = if (visible) {
+                        val focus = if (tvFocus == null) Modifier else Modifier.focusRequester(tvFocus.detailRoot).focusGroup()
+                        Modifier.semantics { paneTitle = title }.then(focus)
+                    } else Modifier.inactivePage().tvFocusBlocked(tv)
                     val bodyInsets = if (wide) Modifier else Modifier.imePadding()
-                    destinationContent(destination, semantics.background(background).then(bodyInsets), if (split) 28.dp else if (wide) 24.dp else 20.dp)
+                    CompositionLocalProvider(LocalTvSettingsLinks provides tvFocus?.linksFor(destination)) {
+                        destinationContent(destination, semantics.background(background).then(bodyInsets), if (split) 28.dp else if (wide) 24.dp else 20.dp)
+                    }
                 }
             }
             if (reducedMotion) {
@@ -109,23 +144,84 @@ internal fun SettingsNavigator(
 
     CompositionLocalProvider(LocalSettingsCardColor provides cardColor, LocalTransferBack provides transferBack) {
         if (wide) {
-            GlassPage(Modifier.fillMaxSize(), background) {
+            val recovery = if (tvFocus == null) Modifier else Modifier.tvRecoverFocus(backEnabled) {
+                tvFocus.focusDetail(page)
+            }
+            GlassPage(Modifier.fillMaxSize().then(recovery), background) {
                 BoxWithConstraints(Modifier.fillMaxSize().avoidSeparatingHinge().statusBarsPadding().imePadding(),
                     contentAlignment = Alignment.TopCenter) {
-                    val sidebar = settingsSidebarWidth(maxWidth, LocalDensity.current.fontScale)
+                    val sidebar = settingsSidebarWidth(maxWidth, LocalDensity.current.fontScale, tv = tv)
                         .takeIf { root == SettingsPage.Overview }
                     val split = sidebar != null
-                    val shown = if (split && page == root) SettingsPage.General else page
+                    val defaultDetail = if (tv) SettingsPage.TvDisplay else SettingsPage.General
+                    val shown = if (split && page == root) defaultDetail else page
+                    val category = generateSequence(shown) { it.parent }.last()
                     val atTop = atRoot || (split && page.parent == null && overlay == null && transferBack.value == null)
-                    val up = if (atTop) dismiss else close
+                    val up: () -> Unit = {
+                        when {
+                            !atTop -> close()
+                            tv && split && tvFocus != null && tvFocus.detailFocused -> {
+                                if (!tvFocus.focusSidebar(category)) dismiss()
+                            }
+                            else -> dismiss()
+                        }
+                    }
                     BackHandler(enabled = backEnabled, onBack = up)
+                    if (tv && tvFocus != null) {
+                        // Wait for the new LazyColumn to be measured. The outgoing page is
+                        // still composed during a transition and must never take this request.
+                        LaunchedEffect(root, split, page, overlay) {
+                            repeat(3) {
+                                withFrameNanos { }
+                                val entered = if (split && atRoot) tvFocus.focusSidebar(category)
+                                    else tvFocus.focusDetail(shown)
+                                if (entered) return@LaunchedEffect
+                            }
+                            if (split) tvFocus.focusSidebar(category)
+                        }
+                    }
                     if (sidebar == null) {
-                        content(shown, false, dismiss)
+                        val singlePaneMod = if (tvFocus != null) {
+                            Modifier.fillMaxSize()
+                                .onFocusChanged { tvFocus.detailFocused = it.hasFocus }.focusGroup()
+                        } else Modifier.fillMaxSize()
+                        Box(singlePaneMod, contentAlignment = Alignment.TopCenter) {
+                            content(shown, false, dismiss)
+                        }
                     } else {
-                        Row(Modifier.widthIn(max = sidebar + 841.dp).fillMaxSize()) {
-                            Column(Modifier.width(sidebar).fillMaxHeight()) {
+                        val sidebarMod = if (tvFocus != null) {
+                            Modifier
+                                .width(sidebar)
+                                .fillMaxHeight()
+                                .focusRequester(tvFocus.sidebarRoot)
+                                .onFocusChanged { tvFocus.sidebarFocused = it.hasFocus }
+                                .focusGroup()
+                                .onKeyEvent { ev ->
+                                    if (ev.type == KeyEventType.KeyDown && ev.key.nativeKeyCode == AndroidKeyEvent.KEYCODE_DPAD_RIGHT) {
+                                        tvFocus.focusDetail()
+                                    } else false
+                                }
+                        } else {
+                            Modifier.width(sidebar).fillMaxHeight()
+                        }
+                        val detailMod = if (tvFocus != null) {
+                            Modifier
+                                .fillMaxHeight()
+                                .onFocusChanged { tvFocus.detailFocused = it.hasFocus }
+                                .focusProperties {
+                                    onExit = {
+                                        if (atTop && requestedFocusDirection == FocusDirection.Left) {
+                                            tvFocus.focusSidebar(category)
+                                        }
+                                    }
+                                }
+                                .focusGroup()
+                        } else {
+                            Modifier.fillMaxHeight()
+                        }
+                        Row(Modifier.widthIn(max = sidebar + (if (tv) 961.dp else 841.dp)).fillMaxSize()) {
+                            Column(sidebarMod) {
                                 SettingsToolbar(root, root, true, up, null)
-                                val category = generateSequence(shown) { it.parent }.last()
                                 CompositionLocalProvider(LocalSettingsCategory provides category) {
                                     pageStates.SaveableStateProvider(stateKey(root)) {
                                         destinationContent(root, Modifier.weight(1f), 16.dp)
@@ -133,12 +229,14 @@ internal fun SettingsNavigator(
                                 }
                             }
                             VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .6f))
-                            Box(Modifier.weight(1f)) { content(shown, true, dismiss) }
+                            Box(Modifier.weight(1f).then(detailMod)) { content(shown, true, dismiss) }
                         }
                     }
-                    val label = if (atTop) stringResource(R.string.network_close_page, root.displayTitle())
-                        else stringResource(R.string.network_back_page, backPage(page).displayTitle())
-                    TabletBackButton(up, Modifier.align(Alignment.TopStart).padding(start = TabletSideInset, top = 8.dp), label)
+                    if (!tv) {
+                        val label = if (atTop) stringResource(R.string.network_close_page, root.displayTitle())
+                            else stringResource(R.string.network_back_page, backPage(page).displayTitle())
+                        TabletBackButton(up, Modifier.align(Alignment.TopStart).padding(start = TabletSideInset, top = 8.dp), label)
+                    }
                     effects()
                 }
             }
@@ -186,7 +284,7 @@ private fun SettingsToolbar(page: SettingsPage, root: SettingsPage, wide: Boolea
 internal fun SettingsList(modifier: Modifier, inset: Dp, bottom: Dp, content: LazyListScope.() -> Unit) {
     val scroll = rememberLazyListState()
     PriorityViewportHost(scroll) { viewport ->
-        LazyColumn(modifier.fillMaxSize().then(viewport), state = scroll,
+        LazyColumn(modifier.fillMaxSize().then(viewport).tvListNavigation(scroll), state = scroll,
             contentPadding = PaddingValues(start = inset, end = inset, top = 12.dp, bottom = bottom + 24.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp), content = content,
         )

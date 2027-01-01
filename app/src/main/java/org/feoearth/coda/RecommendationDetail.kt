@@ -34,9 +34,13 @@ internal fun RecommendationPage(
     val login = model.homeAccountState(provider)
     if ((daily || page == PhonePage.LikedSuggestions) && PluginHub.isScript(provider) && login != HomeAccountState.SignedIn) {
         val dark = MaterialTheme.colorScheme.isDarkAppearance()
+        val tv = LocalTvEnvironment.current.active
         LaunchedEffect(dark) { onColorScheme(dark) }
-        Column(modifier.statusBarsPadding().padding(top = if (LocalWideBrowse.current) TabletTopClearance else 0.dp)) {
-            CatalogBackBar(destination.tab.title, back = back)
+        Column(
+            modifier.then(if (tv) Modifier else Modifier.statusBarsPadding())
+                .padding(top = if (LocalWideBrowse.current && !tv) TabletTopClearance else 0.dp),
+        ) {
+            if (!tv) CatalogBackBar(destination.tab.title, back = back)
             if (login == HomeAccountState.Restoring) FeedStatus(true, false, "") {}
             else HomeLoginPrompt(provider, login, "此内容为个性化推荐，需登录后查看", minHeight = 240.dp) {
                 account(provider)
@@ -91,6 +95,7 @@ internal fun RecommendedSongs(
     val cover = Track(owner, title, provider.label, artwork = tracks.firstOrNull()?.artwork)
     val metadata = listOfNotNull("${tracks.size} 首歌曲", updateNote).joinToString(" · ")
     val wide = LocalWideBrowse.current
+    val tv = LocalTvEnvironment.current.active
     val appearance = rememberDetailAppearance(if (wide) null else cover.artwork, MaterialTheme.colorScheme.isDarkAppearance())
     val visible = LocalPhoneTabVisible.current
     LaunchedEffect(appearance.dark, visible) { if (visible) onColorScheme(appearance.dark) }
@@ -100,8 +105,12 @@ internal fun RecommendedSongs(
                 val background = rememberGlassScene(enabled = visible)
                 DetailBackdrop(appearance, Modifier.matchParentSize().glassSource(scene = background))
                 CompositionLocalProvider(LocalInlineGlass provides background) {
-                    Column(Modifier.fillMaxSize().statusBarsPadding().padding(top = if (wide) TabletTopClearance else 0.dp)) {
-                        CatalogBackBar(origin, back = back)
+                    Column(
+                        Modifier.fillMaxSize()
+                            .then(if (tv) Modifier else Modifier.statusBarsPadding())
+                            .padding(top = if (wide && !tv) TabletTopClearance else 0.dp),
+                    ) {
+                        if (!tv) CatalogBackBar(origin, back = back)
                         SongCollectionPanel(model, tracks, cover, metadata, "在推荐中搜索", bottom, state.loading,
                             state.error != null, retry, empty = empty, remove = remove, removeLabel = "不感兴趣",
                             filters = filters) { displayed, order, change ->

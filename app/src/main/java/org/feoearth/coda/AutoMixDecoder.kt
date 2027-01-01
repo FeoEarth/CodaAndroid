@@ -191,7 +191,7 @@ internal class MixDecoder(
         // WAV/PCM is already decoded. Some OEMs expose a raw extractor but no raw codec.
         if (mime == "audio/raw") {
             val channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
-            val encoding = if (format.containsKey(MediaFormat.KEY_PCM_ENCODING))
+            val encoding = if (android.os.Build.VERSION.SDK_INT >= 24 && format.containsKey(MediaFormat.KEY_PCM_ENCODING))
                 mixEncoding(format.getInteger(MediaFormat.KEY_PCM_ENCODING)) else AudioFormat.ENCODING_PCM_16BIT
             val stride = channels * pcmBytes(encoding)
             if (stride == 0 || rateHint !in 8000..384000) throw UnsupportedPcm()
@@ -260,7 +260,7 @@ internal class MixDecoder(
                             info.presentationTimeUs - startUs > cap * 1_000_000
                     )
                         return null
-                    val encoding = if (output.containsKey(MediaFormat.KEY_PCM_ENCODING))
+                    val encoding = if (android.os.Build.VERSION.SDK_INT >= 24 && output.containsKey(MediaFormat.KEY_PCM_ENCODING))
                         mixEncoding(output.getInteger(MediaFormat.KEY_PCM_ENCODING)) else AudioFormat.ENCODING_PCM_16BIT
                     val frameBytes = pcmBytes(encoding) * channels
                     if (frameBytes == 0) throw UnsupportedPcm()

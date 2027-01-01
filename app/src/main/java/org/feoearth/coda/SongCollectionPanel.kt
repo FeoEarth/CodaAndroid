@@ -48,12 +48,38 @@ internal enum class SongOrder(@field:androidx.annotation.StringRes val titleRes:
             Album -> Track::album
             Artist -> Track::artist
         }
-        val collator = Collator.getInstance().apply {
-            strength = Collator.SECONDARY
-            if (this is RuleBasedCollator) numericCollation = true
-        }
+        val compare = if (android.os.Build.VERSION.SDK_INT >= 24) {
+            val collator = Collator.getInstance().apply {
+                strength = Collator.SECONDARY
+                if (this is RuleBasedCollator) numericCollation = true
+            }
+            Comparator<String> { left, right -> collator.compare(left, right) }
+        } else legacySongComparator()
         // Stable sort: equal titles keep their provider order, including duplicates.
-        return input.sortedWith { a, b -> collator.compare(field(track(a)), field(track(b))) }
+        return input.sortedWith { a, b -> compare.compare(field(track(a)), field(track(b))) }
+    }
+}
+
+private fun legacySongComparator(): Comparator<String> {
+    val collator = java.text.Collator.getInstance().apply { strength = java.text.Collator.SECONDARY }
+    // Compare digit runs without parsing an unbounded song number into a fixed-size integer.
+    val digits = Regex("[0-9]+")
+    return Comparator { left, right ->
+        var a = 0
+        var b = 0
+        while (true) {
+            val x = digits.find(left, a) ?: break
+            val y = digits.find(right, b) ?: break
+            val prefix = collator.compare(left.substring(a, x.range.first), right.substring(b, y.range.first))
+            if (prefix != 0) return@Comparator prefix
+            val l = x.value.trimStart('0')
+            val r = y.value.trimStart('0')
+            if (l.length != r.length) return@Comparator l.length.compareTo(r.length)
+            if (l != r) return@Comparator l.compareTo(r)
+            a = x.range.last + 1
+            b = y.range.last + 1
+        }
+        collator.compare(left.substring(a), right.substring(b))
     }
 }
 
@@ -107,6 +133,7 @@ internal fun rememberSongList(
     var selected by rememberSaveable { mutableStateOf(SongOrder.Original) }
     val order = if (selected.needsTime && addedTimes.size != tracks.size) SongOrder.Original else selected
     val focus = LocalFocusManager.current
+    val tv = LocalTvEnvironment.current.active
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val full = rememberLazyListState()
     val filtered = rememberLazyListState()
@@ -146,7 +173,7 @@ internal fun rememberSongList(
     val viewport = if (pending || visible == null) rememberLazyListState() else scroll
     fun finish() {
         keyboard?.hide()
-        focus.clearFocus()
+        if (!tv) focus.clearFocus()
     }
     LaunchedEffect(viewport) {
         viewport.interactionSource.interactions.collect {
@@ -202,7 +229,7 @@ internal fun SongCollectionPanel(
             actions(visible, list.order, list.sort)
         }
     }) { width ->
-        LazyColumn(Modifier.fillMaxSize().imePadding(), state = list.viewport,
+        LazyColumn(Modifier.fillMaxSize().tvSongListPane(visible.isNotEmpty() || failed).tvListNavigation(list.viewport).imePadding(), state = list.viewport,
             contentPadding = PaddingValues(top = if (wide) 16.dp else 0.dp, bottom = bottom + 16.dp)) {
             if (!wide) item(key = "collection header") {
                 Column {

@@ -273,34 +273,42 @@ internal object DownloadTaskRunner {
                     var precomputedSha256 = ""
                     val staging = if (resource.localFile != null && resource.localFile.isFile) {
                         val localSource = resource.localFile
-                        val qishuiCache = QishuiAudioCache.obtain(context.cacheDir)
-                        val pinToken = qishuiCache.acquirePin(localSource)
-                        val copy = store.stagingFile("${spec.taskId}-${spec.attemptId ?: "local"}")
-                        try {
-                            DownloadSpaceGuard.check(store.rootDir, localSource.length())
-                            localSource.inputStream().buffered(64 * 1024).use { input ->
-                                copy.outputStream().buffered(64 * 1024).use { output ->
-                                    val buf = ByteArray(64 * 1024)
-                                    while (true) {
-                                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                                        val count = input.read(buf)
-                                        if (count < 0) break
-                                        output.write(buf, 0, count)
+                        val stagingDir = store.stagingFile("x").parentFile
+                        if (localSource.parentFile == stagingDir) {
+                            precomputedSha256 = resource.precomputedSha256
+                            coordinator.onWorkerProgress(spec.taskId, spec.attemptId, localSource.length(), localSource.length(), 0L)
+                            onWorkProgress?.invoke(95, localSource.length(), localSource.length(), 0L)
+                            localSource
+                        } else {
+                            val qishuiCache = QishuiAudioCache.obtain(context.cacheDir)
+                            val pinToken = qishuiCache.acquirePin(localSource)
+                            val copy = store.stagingFile("${spec.taskId}-${spec.attemptId ?: "local"}")
+                            try {
+                                DownloadSpaceGuard.check(store.rootDir, localSource.length())
+                                val shaDigest = java.security.MessageDigest.getInstance("SHA-256")
+                                localSource.inputStream().buffered(64 * 1024).use { input ->
+                                    copy.outputStream().buffered(64 * 1024).use { output ->
+                                        val buf = ByteArray(64 * 1024)
+                                        while (true) {
+                                            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                                            val count = input.read(buf)
+                                            if (count < 0) break
+                                            shaDigest.update(buf, 0, count)
+                                            output.write(buf, 0, count)
+                                        }
                                     }
                                 }
+                                precomputedSha256 = Hex.lower(shaDigest.digest())
+                            } catch (error: Throwable) {
+                                copy.delete()
+                                throw error
+                            } finally {
+                                pinToken?.let(qishuiCache::releasePin)
                             }
-                        } catch (error: Throwable) {
-                            copy.delete()
-                            throw error
-                        } finally {
-                            pinToken?.let(qishuiCache::releasePin)
-                            if (localSource.parentFile == store.stagingFile("x").parentFile) {
-                                localSource.delete()
-                            }
+                            coordinator.onWorkerProgress(spec.taskId, spec.attemptId, copy.length(), copy.length(), 0L)
+                            onWorkProgress?.invoke(95, copy.length(), copy.length(), 0L)
+                            copy
                         }
-                        coordinator.onWorkerProgress(spec.taskId, spec.attemptId, copy.length(), copy.length(), 0L)
-                        onWorkProgress?.invoke(95, copy.length(), copy.length(), 0L)
-                        copy
                     } else {
                         val fingerprint = AudioTransfer.defaultFingerprint(resource)
                         val suffix = resource.md5?.lowercase() ?: fingerprint.take(16)

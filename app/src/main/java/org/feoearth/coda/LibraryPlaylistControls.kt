@@ -32,7 +32,7 @@ internal fun LibraryPlaylistControls(
                 Row(Modifier.heightIn(min = 44.dp).semantics {
                     contentDescription = "排序与显示方式"
                     stateDescription = layout.title
-                }.clickable(role = Role.Button) { sort.open() }.padding(horizontal = 14.dp),
+                }.tvControlOutline().clickable(role = Role.Button) { sort.open() }.padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(PlaylistSort, null, Modifier.size(18.dp))
                     Text("排序", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)

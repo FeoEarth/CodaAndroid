@@ -72,7 +72,8 @@ internal fun ExploreRoot(
         LazyColumn(Modifier.imePadding(), state = scroll, contentPadding = PaddingValues(top = if (wide) TabletTopClearance else 0.dp, bottom = bottom + 16.dp)) {
             item(key = "search") {
                 Column(Modifier.padding(horizontal = inset)) {
-                    if (!wide) PageTitle(if (keyword.isEmpty()) PhoneTab.Explore.title else stringResource(R.string.nav_search_for, keyword))
+                    if (!wide) PageTitle(if (keyword.isEmpty()) PhoneTab.Explore.title else stringResource(R.string.nav_search_for, keyword)) { TelevisionSourceButton() }
+                    if (wide) TelevisionSourceButton()
                     if (showSearch) SearchField(searchEditor, stringResource(R.string.nav_search_hint), onSubmit,
                         Modifier.padding(top = if (wide) 8.dp else 0.dp).focusRequester(searchRequester), height = if (wide) 48.dp else 40.dp)
                 }
@@ -209,7 +210,7 @@ internal fun SearchKindResults(model: CodaModel, route: SearchResultRoute, botto
     }
 }
 
-private fun LazyListScope.searchResults(
+internal fun LazyListScope.searchResults(
     model: CodaModel, keyword: String, provider: MusicProvider?, tab: SearchTab, width: Dp, wide: Boolean,
     open: (CatalogEntry) -> Unit, select: (SearchTab) -> Unit,
 ) {

@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -131,12 +132,17 @@ internal fun CodaSlider(
             }
         }
     }
+    val tv = LocalTvEnvironment.current.active
     val colors = MaterialTheme.colorScheme
     val track = colors.onSurface.copy(alpha = .17f)
     val accent = colors.primary
     val middle = with(density) { (if (count == 0) 24.dp else 18.dp).roundToPx() }
+    val tvOutline = if (tv && focused) {
+        Modifier.border(2.dp, colors.onSurface.copy(alpha = .85f), RoundedCornerShape(14.dp))
+    } else Modifier
     Layout(
         modifier = modifier.fillMaxWidth()
+            .then(tvOutline)
             .graphicsLayer { alpha = if (enabled) 1f else .44f }
             .semantics(mergeDescendants = true) {
                 contentDescription = label
@@ -151,13 +157,18 @@ internal fun CodaSlider(
                 val next = when (event.key) {
                     Key.DirectionRight -> current + if (rtl) -increment else increment
                     Key.DirectionLeft -> current + if (rtl) increment else -increment
-                    Key.DirectionUp -> current + increment
-                    Key.DirectionDown -> current - increment
+                    Key.DirectionUp -> if (tv) return@onKeyEvent false else current + increment
+                    Key.DirectionDown -> if (tv) return@onKeyEvent false else current - increment
                     Key.MoveHome -> valueRange.first
                     Key.MoveEnd -> valueRange.last
                     else -> return@onKeyEvent false
                 }
-                adjust(next.coerceIn(valueRange))
+                val clamped = next.coerceIn(valueRange)
+                if (tv && clamped == current && (event.key == Key.DirectionLeft || event.key == Key.DirectionRight)) {
+                    // Let DPAD_LEFT at the minimum value return to the left sidebar in two-pane TV settings.
+                    return@onKeyEvent event.key != Key.DirectionLeft
+                }
+                adjust(clamped)
                 true
             }
             .onFocusChanged { focused = it.isFocused }.focusable(enabled).then(gesture),

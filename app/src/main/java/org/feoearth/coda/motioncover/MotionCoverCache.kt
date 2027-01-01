@@ -5,9 +5,6 @@ package org.feoearth.coda
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption.ATOMIC_MOVE
-import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 
 /** Called only on IO, under the store's disk lock. Keys are digests, never song names or playback URLs. */
 internal class MotionCoverCache(
@@ -47,7 +44,7 @@ internal class MotionCoverCache(
     }
 
     private fun valid(file: File, size: Long) = size in 1..MotionCoverPlaylist.MAX_FILE_BYTES &&
-        file.length() == size && file.isFile && !Files.isSymbolicLink(file.toPath())
+        file.length() == size && file.isFile && !StorageFiles.symbolicLink(file)
 
     fun cached(album: String): File? {
         read()
@@ -104,7 +101,7 @@ internal class MotionCoverCache(
         val target = video(id)
         if (stage != null) {
             if (stage.length() > budget || !valid(stage, stage.length())) throw MotionMediaInvalid()
-            Files.move(stage.toPath(), target.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+            StorageFiles.move(stage, target)
         }
         val size = target.length()
         if (size <= 0) throw IOException("Missing artwork")
@@ -138,7 +135,7 @@ internal class MotionCoverCache(
         val temp = stage()
         try {
             temp.writeText(data.toString())
-            Files.move(temp.toPath(), index.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+            StorageFiles.move(temp, index)
         } finally {
             temp.delete()
         }

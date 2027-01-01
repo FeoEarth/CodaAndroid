@@ -352,7 +352,7 @@ internal class MusicAccounts(
             if (export) {
                 val result = withContext(Dispatchers.IO) { PluginHub.loginTransfer.export() }
                 val clip = android.content.ClipData.newPlainText("Coda", result.text)
-                clip.description.extras = android.os.PersistableBundle().apply {
+                if (android.os.Build.VERSION.SDK_INT >= 24) clip.description.extras = android.os.PersistableBundle().apply {
                     putBoolean("android.content.extra.IS_SENSITIVE", true)
                 }
                 clipboard.setPrimaryClip(clip)

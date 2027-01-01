@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package org.feoearth.coda
 
-import android.animation.ValueAnimator
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -66,7 +65,7 @@ private fun rememberVideoCover(track: Track, request: Boolean): MotionVideoState
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val status by lifecycle.currentStateFlow.collectAsState()
     val power = rememberFluidPower()
-    if (!motionCoverAllowed(status == Lifecycle.State.RESUMED, power, ValueAnimator.areAnimatorsEnabled())) return null
+    if (!motionCoverAllowed(status == Lifecycle.State.RESUMED, power, !LocalReducedMotion.current)) return null
     val file = rememberMotionCover(track, eligible = request) ?: return null
     val context = LocalContext.current.applicationContext
     return key(file) {

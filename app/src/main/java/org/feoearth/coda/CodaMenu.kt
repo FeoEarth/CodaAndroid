@@ -32,6 +32,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -225,8 +227,15 @@ private fun CodaMenuContent(
     val preferredWidth = width * density.fontScale.coerceIn(1f, 1.4f)
     val direction = LocalLayoutDirection.current
     val safeDrawing = WindowInsets.safeDrawing
-    val insets = Insets.of(safeDrawing.getLeft(density, direction), safeDrawing.getTop(density),
-        safeDrawing.getRight(density, direction), safeDrawing.getBottom(density))
+    val tv = LocalTvEnvironment.current
+    val overscanX = if (tv.active) with(density) { tv.horizontalOverscan.roundToPx() } else 0
+    val overscanY = if (tv.active) with(density) { tv.verticalOverscan.roundToPx() } else 0
+    val insets = Insets.of(
+        maxOf(safeDrawing.getLeft(density, direction), overscanX),
+        maxOf(safeDrawing.getTop(density), overscanY),
+        maxOf(safeDrawing.getRight(density, direction), overscanX),
+        maxOf(safeDrawing.getBottom(density), overscanY),
+    )
     val shadow = with(density) { MenuShadow.roundToPx() }
     val margin = with(density) { 4.dp.roundToPx() }
     val minHeight = with(density) { 112.dp.roundToPx() }
@@ -243,6 +252,17 @@ private fun CodaMenuContent(
     val shape = remember(playerMenu) { ContinuousGlassShape(if (playerMenu) 20.dp else 22.dp) }
 
     Popup(positioner, onDismissRequest = { if (expanded) onDismissRequest() }, properties = popupProperties) {
+        RegisterTvOverlayWindow(enabled = tv.active && expanded)
+        val menuFocus = remember { FocusRequester() }
+        val selectedFocus = remember { FocusRequester() }
+        val hasSelectedItem = remember(contentKey, expanded) { mutableStateOf(false) }
+        LaunchedEffect(tv.active, expanded, contentKey, placement.value != null) {
+            if (tv.active && expanded && placement.value != null) {
+                withFrameNanos { }
+                val focused = if (hasSelectedItem.value) runCatching { selectedFocus.requestFocus() }.getOrDefault(false) else false
+                if (!focused) runCatching { menuFocus.requestFocus() }
+            }
+        }
         val colors = MaterialTheme.colorScheme
         val interaction = if (expanded) Modifier.semantics { paneTitle = label } else Modifier.clearAndSetSemantics {}
             .pointerInput(Unit) {
@@ -253,7 +273,7 @@ private fun CodaMenuContent(
         val limits = placement.value
         val menuWidth = limits?.let { with(density) { (it.widthLimit - shadow * 2).coerceAtLeast(0).toDp() } }
         val menuHeight = limits?.let { with(density) { (it.heightLimit - shadow * 2).coerceAtLeast(0).toDp() } }
-        Box(Modifier.padding(MenuShadow)) {
+        TvOverlayBox(Modifier.padding(MenuShadow), active = expanded) {
             val surfaceModifier = interaction.width(minOf(preferredWidth, menuWidth ?: preferredWidth))
                 .heightIn(max = minOf(initialHeight, menuHeight ?: initialHeight))
                 .graphicsLayer {
@@ -296,9 +316,12 @@ private fun CodaMenuContent(
                             LocalContentColor provides colors.onSurface,
                             LocalMenuEnabled provides expanded,
                             LocalPlayerMenu provides playerMenu,
+                            LocalMenuSelectedFocus provides (selectedFocus to hasSelectedItem),
                         ) {
-                            Column(Modifier.fillMaxWidth().then(reveal).focusGroup().menuScrollIndicator(scroll, colors.onSurface)
-                                .verticalScroll(scroll).padding(if (playerMenu) 4.dp else 6.dp), content = content)
+                            TvWindowFocus {
+                                Column(Modifier.fillMaxWidth().then(reveal).focusRequester(menuFocus).focusGroup().menuScrollIndicator(scroll, colors.onSurface)
+                                    .verticalScroll(scroll).padding(if (playerMenu) 4.dp else 6.dp), content = content)
+                            }
                         }
                     }
                 }
@@ -307,6 +330,7 @@ private fun CodaMenuContent(
     }
 }
 
+private val LocalMenuSelectedFocus = compositionLocalOf<Pair<FocusRequester, MutableState<Boolean>>?> { null }
 internal val LocalBoundedMenuText = androidx.compose.runtime.staticCompositionLocalOf { false }
 
 @Composable
@@ -324,14 +348,25 @@ internal fun CodaMenuItem(
     val player = LocalPlayerMenu.current
     val bounded = player || LocalBoundedMenuText.current
     val interactive = enabled && LocalMenuEnabled.current
+    val selectedHook = LocalMenuSelectedFocus.current
+    if (selected == true && enabled && selectedHook != null) {
+        SideEffect { selectedHook.second.value = true }
+    }
+    val focusReq = if (selected == true && enabled && selectedHook != null) {
+        Modifier.focusRequester(selectedHook.first)
+    } else Modifier
     val foreground = (if (destructive) colors.error else colors.onSurface).let {
         if (enabled) it else it.copy(alpha = .43f)
     }
     val feedback = pressIndication(PressFeedback.Row, colors.onSurface)
-    val action = if (selected != null) Modifier.selectable(selected, null, feedback, enabled = interactive, role = Role.RadioButton, onClick = onClick)
+    val action = if (LocalTvEnvironment.current.active) Modifier.tvFocusableSurface(
+        shape = RoundedCornerShape(11.dp), scaleFocused = 1f,
+        enabled = interactive, selected = selected == true, onClick = onClick,
+    ) else if (selected != null) Modifier.selectable(selected, null, feedback, enabled = interactive, role = Role.RadioButton, onClick = onClick)
         else Modifier.clickable(null, feedback, enabled = interactive, role = Role.Button, onClick = onClick)
     Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(if (player) 10.dp else 13.dp))
         .background(if (selected == true) colors.onSurface.copy(alpha = .11f) else Color.Transparent)
+        .then(focusReq)
         .then(action).padding(horizontal = if (player) 10.dp else 12.dp, vertical = if (player) 6.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (player) 8.dp else 12.dp)) {
         Column(Modifier.weight(1f)) {

@@ -106,10 +106,15 @@ internal fun CodaThemedDialog(
     val typography = MaterialTheme.typography
     val shapes = MaterialTheme.shapes
     Dialog(onDismissRequest = onDismissRequest, properties = properties) {
+        RegisterTvOverlayWindow(enabled = LocalTvEnvironment.current.active)
         GlassDialogMetrics()
         MaterialTheme(colorScheme = scheme, typography = typography, shapes = shapes) {
             CompositionLocalProvider(LocalContentColor provides glassContentColor(scheme),
-                LocalGlassSampling provides { true }, LocalInlineGlass provides null, content = content)
+                LocalGlassSampling provides { true }, LocalInlineGlass provides null) {
+                if (LocalTvEnvironment.current.active) {
+                    TvOverlayBox(propagateMinConstraints = true) { content() }
+                } else content()
+            }
         }
     }
 }
@@ -129,7 +134,7 @@ internal fun GlassPlaylistWindow(
             scaleY = scaleX
             translationY = (1f - fraction) * 14.dp.toPx()
         }.semantics { paneTitle = title },
-            ContinuousGlassShape(26.dp), GlassRole.Panel, sampleSurface = true, blocksTouches = true) {
+            ContinuousGlassShape(26.dp), GlassRole.Panel, sampleSurface = !LocalTvEnvironment.current.lowEndTv, blocksTouches = true) {
             val cardColor = LocalSettingsCardColor.current ?: settingsCardColor(wide = false)
             CompositionLocalProvider(LocalSettingsCardColor provides cardColor) {
                 Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {

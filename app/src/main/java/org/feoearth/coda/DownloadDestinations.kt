@@ -164,7 +164,9 @@ internal class DownloadDestinations private constructor(private val app: Context
         val extractor = MediaExtractor()
         try {
             extractor.setDataSource(file.absolutePath)
-            if (extractor.drmInitData != null) throw UnsupportedOperationException()
+            val protectedAudio = if (Build.VERSION.SDK_INT >= 24) extractor.drmInitData != null
+                else !extractor.psshInfo.isNullOrEmpty()
+            if (protectedAudio) throw UnsupportedOperationException()
             val tracks = (0 until extractor.trackCount).map { extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME).orEmpty() }
             if (tracks.none { it.startsWith("audio/") } || tracks.any { it.startsWith("video/") }) {
                 throw UnsupportedOperationException()

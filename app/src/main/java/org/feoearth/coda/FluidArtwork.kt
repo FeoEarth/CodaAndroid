@@ -51,9 +51,11 @@ import kotlinx.coroutines.withContext
 internal fun rememberPlayerRenderer(hasArtwork: Boolean, visible: () -> Boolean): FluidRenderer? {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val context = LocalContext.current.applicationContext
+    val tv = LocalTvEnvironment.current
     if (RuntimeSafety.mode.simpleGraphics || !hasArtwork || Build.VERSION.SDK_INT < 33) return null
     val mode = LocalFluidBackgroundSettings.current?.mode
     if (mode == FluidBackgroundMode.Off || mode == FluidBackgroundMode.Low) return null
+    if (tv.lowEndTv && mode != FluidBackgroundMode.High) return null
     val isVisible by rememberUpdatedState(visible)
     val renderer by produceState<FluidRenderer?>(null, context, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -81,6 +83,7 @@ internal fun FluidArtwork(trackId: String?, url: String?, animate: Boolean, play
     val context = LocalContext.current.applicationContext
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val mode = LocalFluidBackgroundSettings.current?.mode ?: FluidBackgroundMode.Auto
+    val tv = LocalTvEnvironment.current
     val power = rememberFluidPower()
     val reduced = LocalReducedMotion.current || mode == FluidBackgroundMode.Off
     val targetDark = if (MaterialTheme.colorScheme.isDarkAppearance()) 1f else 0f
@@ -90,6 +93,8 @@ internal fun FluidArtwork(trackId: String?, url: String?, animate: Boolean, play
 
     val ceiling = when {
         power.lowPower || power.overheated || mode == FluidBackgroundMode.Low -> FluidQuality.Lite
+        tv.lowMemory && mode != FluidBackgroundMode.High -> FluidQuality.Lite
+        tv.lowEndTv && mode != FluidBackgroundMode.High -> FluidQuality.Mesh
         shader != null -> FluidQuality.Shader
         else -> FluidQuality.Mesh
     }
@@ -109,22 +114,26 @@ internal fun FluidArtwork(trackId: String?, url: String?, animate: Boolean, play
         }
     }
 
+    val latestRefresh by rememberUpdatedState(refresh)
+    LaunchedEffect(loaded, needsCanvas) {
+        if (needsCanvas) loaded?.prepareCanvas()
+    }
     SideEffect {
         scene.setTrack(trackId)
         scene.setCover(loaded, fade = !reduced && !power.critical)
         if (reduced || power.critical) scene.setStatic(targetDark)
     }
-    LaunchedEffect(scene, lifecycle, animate, playing, ceiling, mode, reduced, power.critical, targetDark, contrast, refresh, loaded, trackId) {
+    LaunchedEffect(scene, lifecycle, animate, playing, ceiling, mode, reduced, power.critical, targetDark, loaded, trackId) {
         if (loaded == null || !animate || reduced || power.critical) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             val source = PlaybackSpectrumSource
             if (playing && source.readers.incrementAndGet() == 1) source.invalidate()
             try {
-                val budget = (1_000_000_000L / refresh.coerceAtLeast(1f)).toLong()
                 var last = 0L
                 var continueFrames = true
                 while (continueFrames) {
                     withFrameNanos { now ->
+                        val budget = (1_000_000_000L / latestRefresh.coerceAtLeast(1f)).toLong()
                         if (last == 0L) scene.assessment.resume(now)
                         val interval = if (last == 0L) 0L else now - last
                         last = now

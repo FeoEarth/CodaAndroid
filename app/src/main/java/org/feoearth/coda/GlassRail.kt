@@ -160,7 +160,7 @@ internal fun SettingsSwitch(checked: Boolean, enabled: Boolean, interaction: Mut
     val gesture = if (!enabled) Modifier else Modifier.railDrag(position, rtl, cells = 1) { index ->
         if ((index == 1) != checked) change(index == 1)
     }
-    val ring = if (focused) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape) else Modifier
+    val ring = if (focused && !LocalTvEnvironment.current.active) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape) else Modifier
     Box(Modifier.size(50.dp, 30.dp).then(ring).then(gesture).graphicsLayer { alpha = if (enabled) 1f else .47f },
         contentAlignment = Alignment.CenterStart) {
         // Keep the control and its source siblings, even inside a cached LazyColumn item.

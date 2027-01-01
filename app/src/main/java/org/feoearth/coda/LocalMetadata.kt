@@ -7,7 +7,7 @@ import androidx.core.net.toUri
 import android.os.Build
 import java.io.IOException
 import java.nio.ByteBuffer
-import java.nio.channels.SeekableByteChannel
+import java.nio.channels.FileChannel
 import java.security.MessageDigest
 
 /** Bounded, read-only inspection. Pictures and full lyrics are deferred until display/playback. */
@@ -77,7 +77,7 @@ internal class LocalMetadata(private val context: Context) {
 
     companion object {
         /** A relocation hint, never proof that two live files should be collapsed. */
-        fun sample(channel: SeekableByteChannel, size: Long): String? = runCatching {
+        fun sample(channel: FileChannel, size: Long): String? = runCatching {
             if (size <= 0 || size != channel.size()) return null
             val digest = MessageDigest.getInstance("SHA-256")
             digest.update(ByteBuffer.allocate(8).putLong(size).array())

@@ -47,7 +47,9 @@ internal class DesktopLyricWindow(app: Context, private val prefs: SharedPrefere
     private val density get() = context.resources.displayMetrics.density
     private val margin get() = (8 * density).roundToInt()
     private val screen = Point()
-    private val params = LayoutParams(LayoutParams.TYPE_APPLICATION_OVERLAY,
+    @Suppress("DEPRECATION")
+    private val params = LayoutParams(
+        if (Build.VERSION.SDK_INT >= 26) LayoutParams.TYPE_APPLICATION_OVERLAY else LayoutParams.TYPE_PHONE,
         LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_NOT_TOUCH_MODAL or LayoutParams.FLAG_SECURE or
             LayoutParams.FLAG_HARDWARE_ACCELERATED,
         PixelFormat.TRANSLUCENT).apply {

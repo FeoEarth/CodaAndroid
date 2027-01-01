@@ -681,7 +681,7 @@ internal class PlaybackResourceResolver(
         try {
         if (offlineScopes.isNotEmpty()) {
             for (offlineScope in offlineScopes) {
-                val lease = offlineStore.acquireLease(offlineScope, track.id) ?: continue
+                val lease = offlineStore.acquireLease(offlineScope, track.id, markPlayed = false) ?: continue
                 acquiredOfflineLeases[lease.token] = lease
                 val probed = offlineAudioProbe(lease.file.toURI(), track.duration)?.takeIf { media ->
                     media.specification?.let(offlineSupportsDecoder) == true && media.isFullFor(track, requireProof = true)
@@ -1000,6 +1000,7 @@ internal class PlaybackResourceResolver(
             bindLeases(resourceId, chosenOfflineLease?.token ?: preparedBinding?.offlineToken, qishuiPin, media3Pin)
         }
         leaseBindingsCommitted = true
+        chosenOfflineLease?.let { offlineStore.markPlayed(it.record.scope, it.record.trackId) }
         resourceId?.let { audioCache.mixUpdates.tryEmit(it) }
         replaced?.let { releaseBindings(listOf(it)) }
         pendingPreparedBinding = null
@@ -1178,7 +1179,7 @@ internal class PlaybackResourceResolver(
             val candidates = mutableListOf<Candidate>()
             for (scope in lookup.withDeviceFiles(store, track.id, intent == PlaybackIntent.Download, preference.sourceMode,
                     requestOrigin.attempt == PlaybackAttempt.Custom)) {
-                val lease = store.acquireLease(scope, track.id) ?: continue
+                val lease = store.acquireLease(scope, track.id, markPlayed = false) ?: continue
                 acquiredLeases += lease
                 val probed = recoverableSpatialResult { offlineAudioProbe(lease.file.toURI(), track.duration) }
                     ?.takeIf { audio ->
@@ -1274,6 +1275,9 @@ internal class PlaybackResourceResolver(
             }
             retainedOfflineToken = binding.offlineToken
             retainedCachePin = binding.media3PinToken
+            retainedOfflineToken?.let { token ->
+                acquiredLeases.firstOrNull { it.token == token }?.let { store.markPlayed(it.record.scope, it.record.trackId) }
+            }
             return LocalSpatialReplacement(selected.stream, reservationId)
         } finally {
             acquiredLeases.distinctBy(OfflinePlaybackLease::token).forEach { lease ->
@@ -1356,15 +1360,13 @@ internal class PlaybackResourceResolver(
     fun validate(stream: ResolvedPlayback) {
         if (stream.deviceDownload && stream.offline && stream.origin.local && stream.audio.url.scheme == "file") return
         stream.audio.pluginMedia?.check()
-        val disabled = readPlatformDirectory(preferences).disabled
-        val provider = if (stream.origin.scriptId != null) {
-            stream.audio.sourcePlatform?.let(CustomSourceScript::provider) ?: stream.origin.customProvider
-        } else if (stream.origin.local) {
-            stream.audio.sourcePlatform?.let(CustomSourceScript::provider) ?: stream.origin.track.playbackProvider
-        } else stream.origin.track.playbackProvider
-        // For a custom source this platform identifies the matched recording; its
-        // access is governed by the source's own enabled state and network grant.
-        if (stream.origin.scriptId == null && provider in disabled) throw TrackUnavailable("播放平台已停用")
+        // LX playback uses the script's own enabled state and network grant.
+        if (stream.origin.scriptId == null) {
+            val provider = if (stream.origin.local) {
+                stream.audio.sourcePlatform?.let(CustomSourceScript::provider) ?: stream.origin.track.playbackProvider
+            } else stream.origin.track.playbackProvider
+            if (provider in readPlatformDirectory(preferences).disabled) throw TrackUnavailable("播放平台已停用")
+        }
         if (!stream.hasCurrentAuthority()) {
             throw TrackUnavailable("播放账号已切换")
         }

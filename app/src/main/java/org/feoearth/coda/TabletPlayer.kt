@@ -131,7 +131,7 @@ internal fun TabletPlayerCapsule(
     val track = model.current
     val enabled = track != null
     val height = LandscapeChromeMetrics.barHeight
-    PlayerMiniSurface(shared, height, enabled, openPlayer, seekModel = model) {
+    PlayerMiniSurface(shared, height, enabled || LocalRemoteTarget.current != null, openPlayer, seekModel = model) {
         BoxWithConstraints(Modifier.fillMaxWidth().height(44.dp)) {
             val metrics = remember(maxWidth) { TabletPlayerMetrics(maxWidth) }
             val split = metrics.split
@@ -190,7 +190,7 @@ private fun TabletUtilities(model: CodaModel, metrics: TabletPlayerMetrics, pane
                     glyph = 16.5.dp, onClick = { panels?.toggle(page) })
             }
         }
-        AudioOutputButton(iconOnly = true)
+        AudioOutputButton(iconOnly = true, model = model)
     }
 }
 
@@ -235,20 +235,40 @@ private fun TabletTrackSummary(
 ) {
     val ink = LocalContentColor.current
     val artwork = Modifier.size(32.dp)
-    val subtitle = remember(track) {
+    val route by CodaConnectRouter.state.collectAsState()
+    val baseSubtitle = remember(track) {
         listOfNotNull(track?.artist, track?.album?.trim()).filter(String::isNotBlank).joinToString(" — ").ifBlank { "Coda" }
+    }
+    val remote = LocalRemoteTarget.current
+    val activeTv = route.activeTv
+    val titleText = when {
+        track != null -> track.title
+        remote != null -> remote.tvName
+        route.isRemote && activeTv != null -> activeTv.tvName
+        else -> stringResource(R.string.nav_not_playing)
+    }
+    val subtitleText = when {
+        model.playingPreview && track != null && route.phase == CodaConnectPhase.Local -> stringResource(R.string.nav_preview)
+        route.isSwitching -> route.switchingLabel
+        route.isReconnecting -> "${activeTv?.tvName ?: "电视"} · 重连中…"
+        route.isRemote -> {
+            val tvName = activeTv?.tvName ?: "电视"
+            if (track != null) "$tvName · $baseSubtitle" else "已连接 · 暂无播放"
+        }
+        remote != null && track == null -> "电视遥控器"
+        else -> baseSubtitle
     }
     Row(modifier.onGloballyPositioned {
         if (!motion.moving) motion.dockSummary = if (track == null) null else Rect(it.positionInRoot(), it.size.toSize())
-    }.clickable(enabled = track != null, onClickLabel = stringResource(R.string.nav_open_player), onClick = open),
+    }.clickable(enabled = track != null || remote != null, onClickLabel = stringResource(R.string.nav_open_player), onClick = open),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
         if (track != null) PlayerCoverImage(track, artwork, 7.dp, 128, continuous = true, shadow = 3.dp)
         else Box(artwork.background(ink.copy(alpha = .08f), ContinuousArtworkShape(7.dp)), contentAlignment = Alignment.Center) {
-            Icon(PlayerIcons.Note, null, Modifier.size(18.dp), tint = ink.copy(alpha = .45f))
+            Icon(if (remote != null) TvIcons.Remote else PlayerIcons.Note, null, Modifier.size(18.dp), tint = ink.copy(alpha = .45f))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(track?.title ?: stringResource(R.string.nav_not_playing),
+                Text(titleText,
                     Modifier.weight(1f, fill = false).playerElement(PlayerElement.Title),
                     fontSize = 13.5.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -266,7 +286,7 @@ private fun TabletTrackSummary(
                     if (showFavorite) FavoriteSheet(model, track) { showFavorite = false }
                 }
             }
-            Text(if (model.playingPreview && track != null) stringResource(R.string.nav_preview) else subtitle,
+            Text(subtitleText,
                 Modifier.playerElement(PlayerElement.Artist), fontSize = 11.5.sp, lineHeight = 14.sp, color = ink.copy(alpha = .62f),
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

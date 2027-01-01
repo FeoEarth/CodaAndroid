@@ -139,6 +139,7 @@ internal fun LocalLibraryHeader(
     more: @Composable (Dp) -> Unit,
 ) {
     PageTitle(PhoneTab.Library.title) {
+        TelevisionSourceButton()
         IconButton(openSources) { Icon(Icons.Default.Add, stringResource(R.string.nav_import_sources), tint = MaterialTheme.colorScheme.primary) }
         SettingsGear(onSettings)
     }
