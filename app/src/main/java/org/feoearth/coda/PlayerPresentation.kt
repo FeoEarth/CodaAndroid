@@ -7,7 +7,6 @@ import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.verticalDrag
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerSize
@@ -195,6 +194,7 @@ private data class PlayerMask(val bounds: Size, val radius: Float, val continuou
 internal fun PlayerPresentation(
     model: CodaModel, expanded: Boolean, shared: PlayerSharedLayout, reduced: Boolean,
     openCollection: (CatalogEntry) -> Unit, reopen: () -> Unit, close: () -> Unit,
+    hideSystemBars: Boolean = false,
 ) {
     val motion = shared.motion
     val renderer = rememberPlayerRenderer(model.current?.artwork != null) { motion.showPlayer }
@@ -203,7 +203,7 @@ internal fun PlayerPresentation(
     val window = shared.window
     val anchor = motion.dock?.takeIf { shared.hasDock && it.fits(window) }
     val direction = LocalLayoutDirection.current
-    val safe = WindowInsets.codaSystemArea
+    val safe = playerSafeArea(hideSystemBars)
     val tablet = shared.tabletDevice
     val layout = with(density) {
         NowPlayingLayout.forWindow(
@@ -211,7 +211,8 @@ internal fun PlayerPresentation(
             (window.height - safe.getTop(density) - safe.getBottom(density)).coerceAtLeast(0).toDp(), tablet,
         )
     }
-    val handleBottom = safe.getTop(density) + with(density) { 52.dp.toPx() }
+    val contentTop = safe.getTop(density).toFloat()
+    val handleBottom = contentTop + with(density) { 52.dp.toPx() }
     val handleCenter = (window.width + safe.getLeft(density, direction) - safe.getRight(density, direction)) / 2f
     val handleHalfWidth = with(density) { PhoneLandscapePlayerPlan.HandleTouchWidth.toPx() / 2f }
     val onReopen by rememberUpdatedState(reopen)
@@ -238,7 +239,9 @@ internal fun PlayerPresentation(
                     !shared.usesSharedBounds && !reduced -> position - Offset(0f, fallbackTravel * (1f - open))
                     else -> position
                 }
-                val onHandle = point.y in 0f..handleBottom && point.x in 0f..windowSize.width &&
+                // The strip above the content is reserved for the system: a pull from there reveals
+                // the status bar instead of collapsing the player.
+                val onHandle = point.y in contentTop..handleBottom && point.x in 0f..windowSize.width &&
                     (layout != NowPlayingLayout.Landscape || abs(point.x - handleCenter) <= handleHalfWidth)
                 open >= .67f && (onHandle || controlsEnabled &&
                     shared.cover.swipe?.contains(shared.cover.fullViewport, point) == true)
@@ -265,7 +268,7 @@ internal fun PlayerPresentation(
             }
             CompositionLocalProvider(LocalPlayerEndpoint provides PlayerEndpoint(shared, mini = false)) {
                 PlayerScreen(model, controlsEnabled, motion.moving, close,  openCollection,
-                    modifier = surface, shared = shared, renderer = renderer)
+                    modifier = surface, shared = shared, renderer = renderer, hideSystemBars = hideSystemBars)
             }
             if (!controlsEnabled) {
                 Box(Modifier.matchParentSize().pointerInput(expanded) {

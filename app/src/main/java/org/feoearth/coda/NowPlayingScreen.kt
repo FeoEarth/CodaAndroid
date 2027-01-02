@@ -88,7 +88,7 @@ private enum class PlayerMenu(val title: String) {
 @Composable
 internal fun PlayerScreen(
     model: CodaModel, expanded: Boolean, transitioning: Boolean, close: () -> Unit, openCollection: (CatalogEntry) -> Unit,
-    modifier: Modifier, shared: PlayerSharedLayout, renderer: FluidRenderer?,
+    modifier: Modifier, shared: PlayerSharedLayout, renderer: FluidRenderer?, hideSystemBars: Boolean = false,
 ) {
     val cover = shared.cover
     val globalCover = shared.movesCoverFromDock
@@ -115,7 +115,7 @@ internal fun PlayerScreen(
         onSurfaceVariant = Color(0xFFBFBFC5))) {
         Box(modifier = modifier.fillMaxSize()) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
-                val layoutInsets = WindowInsets.codaSystemArea
+                val layoutInsets = playerSafeArea(hideSystemBars)
                 val insets = layoutInsets.asPaddingValues()
                 val direction = LocalLayoutDirection.current
                 val safeWidth = (maxWidth - insets.calculateLeftPadding(direction) - insets.calculateRightPadding(direction)).coerceAtLeast(0.dp)

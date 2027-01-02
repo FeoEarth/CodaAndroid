@@ -419,7 +419,8 @@ fun CodaScreen(
                     coverFlowControls.onShortcut = null
                 }
             }
-            LaunchedEffect(activity, view, displayedDark, expanded, isCoverFlowUp, isPhoneLandscape) {
+            val hidePlayerSystemBars = expanded && mainPresentationsEnabled && !showSettings && model.hidePlayerSystemBars
+            LaunchedEffect(activity, view, displayedDark, expanded, isCoverFlowUp, isPhoneLandscape, hidePlayerSystemBars) {
                 activity?.window?.let { window ->
                     val bars = androidx.core.view.WindowCompat.getInsetsController(window, view)
                     bars.isAppearanceLightStatusBars = !displayedDark && !expanded
@@ -431,10 +432,14 @@ fun CodaScreen(
                         window.navigationBarColor = android.graphics.Color.TRANSPARENT
                     }
                     bars.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                    if (isCoverFlowUp && isPhoneLandscape) {
+                    val systemBars = androidx.core.view.WindowInsetsCompat.Type.systemBars()
+                    if (hidePlayerSystemBars) {
+                        bars.hide(systemBars)
+                    } else if (isCoverFlowUp && isPhoneLandscape) {
+                        bars.show(androidx.core.view.WindowInsetsCompat.Type.navigationBars())
                         bars.hide(androidx.core.view.WindowInsetsCompat.Type.statusBars())
                     } else {
-                        bars.show(androidx.core.view.WindowInsetsCompat.Type.statusBars())
+                        bars.show(systemBars)
                     }
                 }
             }
@@ -463,7 +468,7 @@ fun CodaScreen(
                     navigation = navigation.replace(nextDest).copy(tab = nextDest.tab)
                 }
             }
-            val playerInsets = WindowInsets.codaSystemArea.asPaddingValues()
+            val playerInsets = playerSafeArea(hidePlayerSystemBars).asPaddingValues()
             val playerWidth = (maxWidth - playerInsets.calculateLeftPadding(layoutDirection) -
                 playerInsets.calculateRightPadding(layoutDirection)).coerceAtLeast(0.dp)
             val playerHeight = (windowHeight - playerInsets.calculateTopPadding() - playerInsets.calculateBottomPadding()).coerceAtLeast(0.dp)
@@ -746,7 +751,7 @@ fun CodaScreen(
                         openCollection = { entry ->
                             playerRequested = false
                             openCollection(entry)
-                        }) { playerRequested = false }
+                        }, close = { playerRequested = false }, hideSystemBars = hidePlayerSystemBars)
                 }
                 if (shared.movesCoverFromDock) {
                     SharedPlayerCoverOverlay(model, shared, playerMotion, window)

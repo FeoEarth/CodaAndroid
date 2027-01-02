@@ -17,6 +17,17 @@ import kotlin.math.roundToInt
 internal val WindowInsets.Companion.codaSystemArea: WindowInsets
     @Composable get() = WindowInsets.systemBars.union(WindowInsets.displayCutout)
 
+/** Player insets. While the player hides the system bars, the status-bar strip stays reserved at
+ *  the top so pulling down from the top edge still reaches the system and reveals the status bar
+ *  (and the strip never overlaps the drag handle). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun playerSafeArea(hideSystemBars: Boolean): WindowInsets {
+    val area = WindowInsets.codaSystemArea
+    return if (hideSystemBars) area.union(WindowInsets.statusBarsIgnoringVisibility.only(WindowInsetsSides.Top))
+    else area
+}
+
 internal fun imeOverlap(window: Int, bottom: Int, ime: Int, bars: Int, gap: Int, height: Int): Int {
     if (window <= 0 || ime <= bars || bottom <= window - ime) return 0
     return (bottom - (window - ime) + gap).coerceIn(0, height)

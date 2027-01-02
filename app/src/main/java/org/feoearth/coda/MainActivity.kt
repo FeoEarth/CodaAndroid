@@ -49,6 +49,9 @@ import kotlinx.coroutines.flow.collect
 
 internal val LocalRequestDownloadNotificationPermission = compositionLocalOf<(() -> Unit)?> { null }
 
+/** Simple on/off setting: the player hides the status bar and the navigation bar while expanded. */
+internal const val HIDE_PLAYER_SYSTEM_BARS = "player-hide-system-bars"
+
 class MainActivity : ComponentActivity() {
     private var uiReady = false
     private var tvActive = false
@@ -533,6 +536,8 @@ class CodaModel(private val app: android.app.Application) : AndroidViewModel(app
     internal var playbackNotice by mutableStateOf<String?>(null)
         private set
     var stayAwake by mutableStateOf(library.preferences.getBoolean("stay-awake", false))
+        private set
+    var hidePlayerSystemBars by mutableStateOf(library.preferences.getBoolean(HIDE_PLAYER_SYSTEM_BARS, false))
         private set
     var mixAudio by mutableStateOf(library.preferences.getBoolean(MIX_AUDIO, false))
         private set
@@ -1719,6 +1724,11 @@ class CodaModel(private val app: android.app.Application) : AndroidViewModel(app
     fun changeStayAwake(enabled: Boolean) {
         stayAwake = enabled
         library.preferences.edit().putBoolean("stay-awake", enabled).apply()
+    }
+
+    fun changeHidePlayerSystemBars(enabled: Boolean) {
+        hidePlayerSystemBars = enabled
+        library.preferences.edit().putBoolean(HIDE_PLAYER_SYSTEM_BARS, enabled).apply()
     }
 
     fun changeMixAudio(enabled: Boolean) {
