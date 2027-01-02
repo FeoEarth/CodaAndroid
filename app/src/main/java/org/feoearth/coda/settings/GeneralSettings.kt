@@ -42,6 +42,11 @@ internal fun GeneralSettings(model: CodaModel) {
                 SettingsDivider()
             }
             SettingsToggle("播放页常亮", model.stayAwake, model::changeStayAwake, subtitle = "停留在播放页时屏幕不会自动锁定")
+            if (!tv.active) {
+                SettingsDivider()
+                SettingsToggle("播放页沉浸模式", model.hidePlayerSystemBars, model::changeHidePlayerSystemBars,
+                    subtitle = "进入播放页时隐藏状态栏和导航条，从屏幕边缘滑动可临时呼出系统栏")
+            }
             SettingsDivider()
             SettingsToggle("允许与其他应用同时播放", model.mixAudio, model::changeMixAudio)
         }
